@@ -15,7 +15,7 @@ jobs:
       - name: Checkout approved and QA-tested public candidate
         uses: actions/checkout@v4
         with:
-          ref: 8e9d76e12946f249eabaeed6b0885d014de20c54
+          ref: ea1820f4add60dbfd655dad5008ee5aedecc0b2f
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "8e9d76e12946f249eabaeed6b0885d014de20c54"
+          test "$(git rev-parse HEAD)" = "ea1820f4add60dbfd655dad5008ee5aedecc0b2f"
           python - <<'PY'
           import ast,json
           from pathlib import Path
@@ -81,7 +81,7 @@ jobs:
           fi
           gh release create v1.0.4 dist/WeatherRouter-1.0.4-FINAL.zip dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
-            --target 8e9d76e12946f249eabaeed6b0885d014de20c54 \
+            --target ea1820f4add60dbfd655dad5008ee5aedecc0b2f \
             --title "WeatherRouter 1.0.4 FINAL" \
             --notes-file docs/WR_104_RELEASE_NOTES.md \
             --latest

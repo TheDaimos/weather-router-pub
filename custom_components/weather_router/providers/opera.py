@@ -22,7 +22,7 @@ def _safe_s3_code(root):
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from . import CapabilityInfo, NetworkTargetInfo, ProviderInfo
 
-BUCKET = "https://s3.waw3-1.cloudferro.com/openradar-24h"
+BUCKET = "https://s3.r1.cloud.eumetsat.int/openradar-24h"
 MAX_BYTES = 12 * 1024 * 1024
 MAX_LISTED_BYTES = 512 * 1024 * 1024  # metadata only; never auto-download large originals
 MAX_KEYS = 1000
@@ -103,7 +103,7 @@ class OperaProvider:
     def network_targets(self):
         return (NetworkTargetInfo(
             purpose="public_opera_original_object_discovery", scheme="https",
-            host="s3.waw3-1.cloudferro.com", port=443, target_type="object_storage",
+            host="s3.r1.cloud.eumetsat.int", port=443, target_type="object_storage",
             required=False, capabilities=tuple(cap.id for cap in CAPS),
             note="Nur ausdrücklicher Diagnosetest; keine automatischen Abrufe."),)
 

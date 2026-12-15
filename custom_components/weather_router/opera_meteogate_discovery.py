@@ -15,6 +15,7 @@ from .providers.opera import validate_key
 API = ("https://api.meteogate.eu/eu-eumetnet-weather-radar/"
        "collections/observations/locations/0-20010-0-OPERA")
 HOST_PREFIXES = {
+    "s3.r1.cloud.eumetsat.int": "/openradar-24h/",
     "s3.waw3-1.cloudferro.com": "/openradar-24h/",
     "object-store.os-api.cci1.ecmwf.int": "/openradar-24h-backup/",
 }

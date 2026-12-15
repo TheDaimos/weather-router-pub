@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 from functools import partial
+from time import monotonic
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .opera_odim_metadata import inspect_odim_hdf5
 from .providers.opera import BUCKET, MAX_BYTES, validate_key
 from .opera_meteogate_discovery import discover_rate_links
+from .opera_config import read_config
 
 INTERVALS = frozenset((15, 20, 30, 60))
 MAX_XML = 65536
@@ -56,6 +58,9 @@ class OperaMonitor:
         self.last_listing_outcome = "not_checked"
         self.last_original_origin = None
         self.last_discovery_origin = None
+        self.source_history = []  # bounded, diagnostics only; never URLs with credentials
+        self.source_last_success = {}
+        self.source_last_probe_success = {}
         self.listing_outcome_counts = {key: 0 for key in (
             "listing_ok_0_matching", "listing_ok_multiple", "key_rejected",
             "listing_ok_1_matching", "http_error", "download_failed",
@@ -63,6 +68,7 @@ class OperaMonitor:
             "primary_empty", "meteo_gate_failed", "meteo_gate_empty")}
         self._root = store.root
         self._metadata_file = self._root / "observations.json"
+        self._source_history_file = self._root / "source_history.json"
 
     def _load(self):
         """Read a strictly bounded owned journal, excluding unsupported fields."""
@@ -122,6 +128,66 @@ class OperaMonitor:
         finally:
             temp.unlink(missing_ok=True)
 
+    def _load_source_history(self):
+        if self._source_history_file.is_symlink() or not self._source_history_file.exists():
+            return
+        if self._source_history_file.stat().st_size > 64 * 1024:
+            return
+        data = json.loads(self._source_history_file.read_text(encoding="utf-8"))
+        if type(data) is dict:
+            successes = data.get("last_success", {})
+            if type(successes) is dict:
+                self.source_last_success = {
+                    k: v for k, v in successes.items()
+                    if type(k) is str and len(k) <= 100 and type(v) is dict
+                    and type(v.get("at_utc")) is str and len(v["at_utc"]) <= 40
+                    and type(v.get("stamp")) is str and len(v["stamp"]) <= 20
+                }
+            probes = data.get("last_probe_success", {})
+            if type(probes) is dict:
+                self.source_last_probe_success = {
+                    k: v for k, v in probes.items()
+                    if type(k) is str and len(k) <= 100 and type(v) is dict
+                    and type(v.get("at_utc")) is str and len(v["at_utc"]) <= 40
+                    and type(v.get("stamp")) is str and len(v["stamp"]) <= 20
+                }
+            data = data.get("events", [])
+        if type(data) is not list:
+            return
+        self.source_history = [
+            {"at_utc": row["at_utc"], "source_host": row["source_host"],
+             "source_url": row.get("source_url"),
+             "outcome": row["outcome"], "stamp": row.get("stamp")}
+            for row in data[-100:]
+            if type(row) is dict
+            and type(row.get("at_utc")) is str and len(row["at_utc"]) <= 40
+            and type(row.get("source_host")) is str and len(row["source_host"]) <= 100
+            and (row.get("source_url") is None or
+                 (type(row["source_url"]) is str and len(row["source_url"]) <= 256))
+            and type(row.get("outcome")) is str and len(row["outcome"]) <= 50
+            and (row.get("stamp") is None or
+                 (type(row["stamp"]) is str and len(row["stamp"]) <= 20))
+        ]
+
+    def _save_source_history(self):
+        import os
+        from uuid import uuid4
+        if self._source_history_file.is_symlink():
+            return
+        temp = self._root / (".source-history-" + uuid4().hex + ".tmp")
+        try:
+            with temp.open("x", encoding="utf-8") as handle:
+                os.chmod(temp, 0o600)
+                json.dump({"events": self.source_history[-100:],
+                           "last_success": self.source_last_success,
+                           "last_probe_success": self.source_last_probe_success}, handle,
+                          separators=(",", ":"))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, self._source_history_file)
+        finally:
+            temp.unlink(missing_ok=True)
+
     async def start(self):
         if not self.enabled or self._task is not None:
             return
@@ -129,6 +195,10 @@ class OperaMonitor:
             await self.hass.async_add_executor_job(self._load)
         except (OSError, ValueError, json.JSONDecodeError):
             self._observations = {}
+        try:
+            await self.hass.async_add_executor_job(self._load_source_history)
+        except (OSError, ValueError, json.JSONDecodeError):
+            self.source_history = []
         self._stop.clear()
         self._task = self.hass.async_create_task(self._run())
         from .diagnostic_center import record
@@ -215,7 +285,12 @@ class OperaMonitor:
                 stored = {entry["stamp"] for entry in
                           await self.hass.async_add_executor_job(self.store.list_frames)}
                 meteo_links = None  # at most one ORD request per monitor check
+                check_started = monotonic()
                 for stamp_dt in expected_slots(now):
+                    # A blocked primary/backup must not monopolize the watcher.
+                    if monotonic() - check_started > 45:
+                        self._listing_outcome("http_error")
+                        break
                     if not self._rate_allowed():
                         return {"status": "provider_or_rate_disabled"}
                     stamp = stamp_dt.strftime("%Y%m%dT%H%M%SZ")
@@ -226,37 +301,63 @@ class OperaMonitor:
                     # Exact object-key prefix, at most eight bounded S3 queries; no pagination.
                     date_prefix = stamp_dt.strftime("%Y/%m/%d")
                     prefix = date_prefix + "/OPERA/COMP/OPERA@" + stamp_dt.strftime("%Y%m%dT%H%M") + "@0@RATE."
-                    url = BUCKET + "/?list-type=2&max-keys=4&prefix=" + quote(prefix, safe="")
-                    async with asyncio.timeout(10):
-                        async with session.get(url, allow_redirects=False, ssl=True) as response:
-                            if response.status != 200 or (response.content_length is not None and
-                                                         response.content_length > MAX_XML):
-                                raise ValueError("listing_failed")
-                            raw = await response.content.read(MAX_XML + 1)
-                    if len(raw) > MAX_XML or b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
-                        raise ValueError("invalid_listing")
-                    try:
-                        root = ET.fromstring(raw)
-                    except ET.ParseError as exc:
-                        raise ValueError("invalid_listing") from exc
-                    if root.tag.rsplit("}", 1)[-1] != "ListBucketResult":
-                        raise ValueError("invalid_listing")
-                    if (root.findtext("{*}IsTruncated") or "").lower() != "false":
-                        raise ValueError("truncated_listing")
-                    keys = [el.findtext("{*}Key") or "" for el in root.findall("{*}Contents")]
+                    # Primary and backup are persisted admin settings, both subject to
+                    # the strict official-host validator in opera_config.
+                    from .const import DOMAIN
+                    entries = self.hass.config_entries.async_entries(DOMAIN)
+                    config = read_config(entries[0].options if entries else {})
+                    sources = [config["source_primary"]]
+                    if config["source_failover"] and config["source_backup"] not in sources:
+                        sources.append(config["source_backup"])
+                    keys = []
+                    chosen_source = None
+                    for base in sources:
+                        host = base.split("/", 3)[2]
+                        url = base.rstrip("/") + "/?list-type=2&max-keys=4&prefix=" + quote(prefix, safe="")
+                        try:
+                            async with asyncio.timeout(10):
+                                async with session.get(url, allow_redirects=False, ssl=True) as response:
+                                    if response.status != 200 or (response.content_length is not None
+                                                                  and response.content_length > MAX_XML):
+                                        raise ValueError("listing_failed")
+                                    raw = await response.content.read(MAX_XML + 1)
+                            if len(raw) > MAX_XML or b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
+                                raise ValueError("invalid_listing")
+                            try:
+                                root = ET.fromstring(raw)
+                            except ET.ParseError as exc:
+                                raise ValueError("invalid_listing") from exc
+                            if root.tag.rsplit("}", 1)[-1] != "ListBucketResult":
+                                raise ValueError("invalid_listing")
+                            if (root.findtext("{*}IsTruncated") or "").strip().lower() != "false":
+                                raise ValueError("truncated_listing")
+                            keys = [el.findtext("{*}Key") or "" for el in root.findall("{*}Contents")]
+                            chosen_source = base
+                            self._source_event(base, "listing_ok", stamp)
+                            if keys:
+                                break
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception:
+                            # Never let one provider transport/parsing failure block backup.
+                            # Cancellation is handled separately above.
+                            self._source_event(base, "listing_failed", stamp)
+                            self._listing_outcome("http_error")
+                            continue
                     selected = []
                     for key in keys:
                         parsed = validate_key(key)
                         if key.startswith(prefix) and parsed and parsed[0] == "RATE" and parsed[1] == stamp_dt and parsed[2] == "h5":
                             selected.append(key)
-                    download_origin = "cloudferro"
+                    download_origin = (chosen_source.split("/", 3)[2] if chosen_source else "meteo_gate")
+                    effective_source_root = chosen_source
                     download_url = None
                     if len(selected) > 1:
                         self._listing_outcome("listing_ok_multiple")
                         continue
                     if len(selected) == 1:
                         self._listing_outcome("listing_ok_1_matching")
-                        download_url = BUCKET + "/" + quote(selected[0], safe="/@.")
+                        download_url = chosen_source.rstrip("/") + "/" + quote(selected[0], safe="/@.")
                     else:
                         self._listing_outcome("key_rejected" if keys else "listing_ok_0_matching")
                         if not keys:
@@ -270,9 +371,18 @@ class OperaMonitor:
                         if download_url is None:
                             self._listing_outcome("meteo_gate_empty")
                             continue
-                        download_origin = ("meteo_gate_ecmwf"
-                                           if "object-store.os-api.cci1.ecmwf.int" in download_url
-                                           else "meteo_gate_cloudferro")
+                        from urllib.parse import urlsplit
+                        from .opera_config import ALLOWED_SOURCE_PREFIXES
+                        source_host = urlsplit(download_url).hostname
+                        effective_source_root = (
+                            "https://" + source_host + ALLOWED_SOURCE_PREFIXES[source_host]
+                            if source_host in ALLOWED_SOURCE_PREFIXES else None
+                        )
+                        download_origin = (
+                            "meteo_gate_ecmwf" if source_host == "object-store.os-api.cci1.ecmwf.int"
+                            else "meteo_gate_eumetsat" if source_host == "s3.r1.cloud.eumetsat.int"
+                            else "meteo_gate_cloudferro"
+                        )
                     self.last_discovery_origin = download_origin
                     self.last_error_phase = "download"
                     observed = datetime.now(timezone.utc)
@@ -331,6 +441,7 @@ class OperaMonitor:
                     self.last_successful_store = stamp
                     self.last_original_origin = download_origin
                     self._listing_outcome("stored")
+                    self._source_event(effective_source_root or download_origin, "validated_original_stored", stamp)
                     from .diagnostic_center import record
                     record(self.hass, category="raster", outcome="success",
                            details={"response_bytes": len(raw_file), "frame_count": 1})
@@ -340,6 +451,10 @@ class OperaMonitor:
             finally:
                 if not asyncio.current_task().cancelling():
                     await self.hass.async_add_executor_job(self.store.cleanup)
+                    try:
+                        await self.hass.async_add_executor_job(self._save_source_history)
+                    except OSError:
+                        pass
                     # Reconcile the owned ring even when listing/downloading fails
                     # or every slot was already stored. A transient provider error
                     # must not strand an existing valid original.
@@ -373,6 +488,30 @@ class OperaMonitor:
                                 "status": "rate_stage_failed", "scientific_status": "UNVERIFIED"}
             return self.snapshot()
 
+    def _source_event(self, source, outcome, stamp):
+        # Only bucket-root URLs from the strict validator, never object URLs.
+        from .opera_config import validate_opera_source_url
+        source_url = None
+        try:
+            source_url = validate_opera_source_url(source)
+        except ValueError:
+            pass
+        host = source_url.split("/", 3)[2] if source_url else source
+        self.source_history.append({
+            "at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "source_host": host, "source_url": source_url,
+            "outcome": outcome, "stamp": stamp,
+        })
+        self.source_history = self.source_history[-100:]
+        if outcome == "validated_original_stored" and stamp:
+            self.source_last_success[host] = {
+                "at_utc": self.source_history[-1]["at_utc"], "stamp": stamp,
+            }
+        if outcome == "check_validated_rate_original" and stamp:
+            self.source_last_probe_success[host] = {
+                "at_utc": self.source_history[-1]["at_utc"], "stamp": stamp,
+            }
+
     def snapshot(self):
         delays = [v["observed_delay_seconds"] for v in self._observations.values()
                   if type(v.get("observed_delay_seconds")) in (int, float)]
@@ -386,6 +525,9 @@ class OperaMonitor:
             "last_listing_outcome": self.last_listing_outcome,
             "last_original_origin": self.last_original_origin,
             "last_discovery_origin": self.last_discovery_origin,
+            "source_history": self.source_history[-100:],
+            "source_last_success": dict(self.source_last_success),
+            "source_last_probe_success": dict(self.source_last_probe_success),
             "listing_outcome_counts": dict(self.listing_outcome_counts),
             "last_stored_stamp": self.last_successful_store,
             "observations": list(self._observations.values())[-48:],

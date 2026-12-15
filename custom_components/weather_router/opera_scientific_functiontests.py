@@ -106,16 +106,16 @@ def run_opera_functiontests(suite: str = "all") -> dict:
             for when in (instant - timedelta(seconds=1), instant + timedelta(seconds=901)):
                 try:
                     assert_authorized(authenticated_user=True, profile_and_provider_allowed=True,
-                                      valid_at=instant, now=when)
+                                      valid_at=instant, now=when, max_age_seconds=900)
                 except TileAccessDenied:
                     pass
                 else:
                     raise AssertionError("time_gate_missing")
             assert_authorized(authenticated_user=True, profile_and_provider_allowed=True,
-                              valid_at=instant, now=instant + timedelta(seconds=900)) is None
+                              valid_at=instant, now=instant + timedelta(seconds=900), max_age_seconds=900) is None
             try:
                 assert_authorized(authenticated_user=None, profile_and_provider_allowed=True,
-                                  valid_at=instant, now=instant)
+                                  valid_at=instant, now=instant, max_age_seconds=900)
             except TileAccessDenied:
                 pass
             else:

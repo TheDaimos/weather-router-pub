@@ -2,7 +2,7 @@ import * as maplibregl from "https://unpkg.com/maplibre-gl@6.9.1/dist/maplibre-g
 
 const SELECT_ENTITY = "select.weather_router_reference_location";
 const MAPLIBRE_CSS = "https://unpkg.com/maplibre-gl@6.9.1/dist/maplibre-gl.css";
-const WR_LAB_BUILD_VERSION = "1.0.3";
+const WR_LAB_BUILD_VERSION = "1.0.4";
 const LAB_MENU_STATE_KEY = "weather_router_lab_menu_state_v1";
 
 const OPENFREEMAP_STYLES = {
@@ -199,6 +199,7 @@ class WeatherRouterLab extends HTMLElement {
     // Capture real server-side OPERA state; the backend also attaches its own ring snapshot.
     const settings = await this._hass.callWS({type:"weather_router/opera/settings"});
     const ring = await this._hass.callWS({type:"weather_router/opera/ring", action:"status"});
+    const provenance = this._wrSafeOperaSourceProvenance?.(ring.monitor) || {};
     return {
       schema:"weather_router.opera.diagnostic_export.v1",
       captured_at_utc:new Date().toISOString(),
@@ -220,7 +221,10 @@ class WeatherRouterLab extends HTMLElement {
         rate_stage_error:ring.rate_delivery?.last_error_code ?? null,
         scientific_tile_approved:false,
         last_error_code:ring.monitor?.last_error_code ?? null,
-        last_error_phase:ring.monitor?.last_error_phase ?? null
+        last_error_phase:ring.monitor?.last_error_phase ?? null,
+        source_history:provenance.source_history || [],
+        last_validated_by_source:provenance.source_last_success || {},
+        last_manual_validation_by_source:provenance.source_last_probe_success || {}
       }
     };
   }
@@ -268,6 +272,9 @@ class WeatherRouterLab extends HTMLElement {
       this.shadowRoot.getElementById("opera-settings-stale").value = String(s.stale_after_seconds);
       this.shadowRoot.getElementById("opera-settings-max-stale").value = String(s.max_stale_age_seconds);
       this.shadowRoot.getElementById("opera-settings-serve-stale").checked = s.serve_stale === true;
+      this.shadowRoot.getElementById("opera-source-primary").value = s.source_primary || "";
+      this.shadowRoot.getElementById("opera-source-backup").value = s.source_backup || "";
+      this.shadowRoot.getElementById("opera-source-failover").checked = s.source_failover === true;
       status.textContent = "OPERA-Provider: " + (s.provider_enabled ? "aktiv" : "deaktiviert") + (s.production_tiles_authorized ? " · RATE-Kacheln verfügbar" : " · RATE wartet auf gültige Daten gemäß WR-Zeitpolitik");
     } catch (error) { status.textContent = "OPERA-Einstellungen konnten nicht geladen werden: " + (error?.code || "unbekannt"); }
   }
@@ -280,12 +287,54 @@ class WeatherRouterLab extends HTMLElement {
       stale_after_seconds: Number(this.shadowRoot.getElementById("opera-settings-stale").value),
       max_stale_age_seconds: Number(this.shadowRoot.getElementById("opera-settings-max-stale").value),
       serve_stale: this.shadowRoot.getElementById("opera-settings-serve-stale").checked,
+      source_primary: this.shadowRoot.getElementById("opera-source-primary").value.trim(),
+      source_backup: this.shadowRoot.getElementById("opera-source-backup").value.trim(),
+      source_failover: this.shadowRoot.getElementById("opera-source-failover").checked,
     }};
     try {
       await this._hass.callWS(payload);
       await this._operaSettingsLoad();
       status.textContent += " · Gespeichert";
     } catch (error) { status.textContent = "Speichern fehlgeschlagen: " + (error?.code || "unbekannt"); }
+  }
+
+  async _operaSourceCheck(which) {
+    const status = this.shadowRoot.getElementById("opera-source-check-status");
+    const id = which === "primary" ? "opera-source-primary" : "opera-source-backup";
+    const url = this.shadowRoot.getElementById(id).value.trim();
+    const button = this.shadowRoot.getElementById("opera-source-check-" + which);
+    button.disabled = true;
+    status.textContent = "OPERA-Quellenprüfung läuft …";
+    try {
+      const result = await this._hass.callWS({type:"weather_router/opera/source/check",url});
+      const descriptions = {
+        rate_object_found:"RATE-Objektschlüssel gefunden; Download noch nicht verifiziert.",
+        validated_rate_original:"RATE-Original erfolgreich heruntergeladen und ODIM-geprüft (keine wissenschaftliche Freigabe).",
+        original_validation_failed:"RATE-Datei gefunden, aber Download oder ODIM-Prüfung fehlgeschlagen.",
+        no_rate_object:"Quelle antwortet, aber aktuell kein passendes RATE-Objekt gefunden.",
+        listing_failed:"S3-Listing fehlgeschlagen."
+      };
+      status.textContent = result.source_host + " · " +
+        (descriptions[result.result] || result.result) +
+        " · " + result.checked_slots + " Zeitfenster · " + result.duration_ms + " ms" +
+        (result.reason ? " · " + result.reason : "") +
+        (result.original_bytes ? " · " + result.original_bytes + " Bytes validiert" : "") +
+        (result.last_matching_stamp ? " · Frame " + result.last_matching_stamp : "");
+      const ring = await this._hass.callWS({type:"weather_router/opera/ring",action:"status"});
+      const events = ring.monitor?.source_history || [];
+      const last = ring.monitor?.source_last_success || {};
+      const verified = ring.monitor?.source_last_probe_success || {};
+      const summary = Object.entries(last).map(([host, value]) =>
+        "Letzter gespeicherter Originalframe · " + host + " · " + value.at_utc + " · " + value.stamp);
+      summary.push(...Object.entries(verified).map(([host, value]) =>
+        "Letzte erfolgreiche manuelle ODIM-Prüfung · " + host + " · " + value.at_utc + " · " + value.stamp));
+      this.shadowRoot.getElementById("opera-source-history").textContent =
+        summary.concat(events.slice(-15).reverse().map(e =>
+          [e.at_utc, e.source_url || e.source_host, e.outcome, e.stamp || ""].join(" · "))).join("\n") ||
+        "Noch keine Quellenereignisse.";
+    } catch (error) {
+      status.textContent = "Quellenprüfung fehlgeschlagen: " + (error?.code || "unbekannt");
+    } finally { button.disabled = false; }
   }
 
   _operaHistoryPause() {
@@ -655,7 +704,7 @@ class WeatherRouterLab extends HTMLElement {
       <div class="layout">
         <aside class="sidebar">
           <h1>WeatherRouter Lab</h1>
-          <div class="subtitle">WR ${WR_LAB_BUILD_VERSION} · DEV · interner Router-/Provider-Prüfstand</div>
+          <div class="subtitle">WR ${WR_LAB_BUILD_VERSION} · FINAL · interner Router-/Provider-Prüfstand</div>
 
           <details class="card lab-menu" data-lab-menu-key="basemap" open>
             <summary>Karte & Basiskarte</summary>
@@ -757,6 +806,22 @@ class WeatherRouterLab extends HTMLElement {
               <label>Als veraltet kennzeichnen ab (900–3600 s)<input id="opera-settings-stale" type="number" min="900" max="3600" step="1"></label>
               <label><input id="opera-settings-serve-stale" type="checkbox"> Veraltete Daten weiter bereitstellen</label>
               <label>Maximale Weiterbereitstellung (900–3600 s)<input id="opera-settings-max-stale" type="number" min="900" max="3600" step="1"></label>
+              <section class="card" style="margin:12px 0">
+                <h3>OPERA · S3-Quellenverwaltung</h3>
+                <p class="muted" style="margin:6px 0 12px">Offizielle Quellen: <a href="https://eumetnet.github.io/openradardata-documentation/1-ORD-API-overview/#open-radar-data-ord-migration-to-new-cloud-infrastructure" target="_blank" rel="noopener noreferrer">EUMETNET · aktuelle S3-Endpunkte und Infrastrukturänderungen</a> · <a href="https://eumetnet.github.io/openradardata-documentation/2-ORD-API-discovering-and-accessing-data/" target="_blank" rel="noopener noreferrer">S3-Zugriff und Datenbeispiele</a>. Die Dokumentation ist die Referenz; eine neue URL anschließend hier prüfen und speichern.</p>
+                <p class="muted">Nur offiziell zugelassene HTTPS-Bucket-URLs. Die Prüfung kontrolliert S3-Listing, heruntergeladenes HDF5 und ODIM-Metadaten. Sie verändert den Ringpuffer nicht und erteilt keine wissenschaftliche Freigabe.</p>
+                <label>Primäre Quelle <input id="opera-source-primary" type="url" autocomplete="off" spellcheck="false" style="width:100%" placeholder="https://s3.r1.cloud.eumetsat.int/openradar-24h/"></label>
+                <label>Ersatzquelle <input id="opera-source-backup" type="url" autocomplete="off" spellcheck="false" style="width:100%" placeholder="https://object-store.os-api.cci1.ecmwf.int/openradar-24h-backup/"></label>
+                <label><input id="opera-source-failover" type="checkbox" checked> Bei Ausfall oder leeren S3-Listings Ersatzquelle verwenden</label>
+                <div class="actions">
+                  <button id="opera-source-check-primary" type="button">Primärquelle prüfen</button>
+                  <button id="opera-source-check-backup" type="button">Ersatzquelle prüfen</button>
+                </div>
+                <div id="opera-source-check-status" role="status">Noch keine Quellenprüfung.</div>
+                <h4>Letzte Quellenereignisse</h4>
+                <pre id="opera-source-history" style="white-space:pre-wrap;overflow:auto;max-height:180px">Noch keine Quellenereignisse.</pre>
+                <p class="muted">Eine Quellenprüfung ändert keine Einstellungen oder Ringpufferdateien. Zum Übernehmen anschließend „Einstellungen speichern“ drücken. Die reguläre Ringpufferüberwachung bleibt für Freigabe und Auslieferung zuständig.</p>
+              </section>
               <div class="actions"><button id="opera-settings-save" type="button">2 · Einstellungen speichern</button></div>
               <p class="muted">Provider-Aktivierung, Dienstwahl und Verfügbarkeit gültiger Frames werden von WR geprüft. Die Originaldiagnose ist für die reguläre RATE-Bereitstellung nicht erforderlich.</p>
               <section style="padding:12px;border:1px solid #777;border-radius:10px;margin:12px 0">
@@ -947,6 +1012,8 @@ class WeatherRouterLab extends HTMLElement {
     this.shadowRoot.getElementById("opera-json-export").addEventListener("click", () => this._exportOperaSnapshot(false));
     this.shadowRoot.getElementById("opera-git-export").addEventListener("click", () => this._exportOperaSnapshot(true));
     this.shadowRoot.getElementById("opera-settings-save").addEventListener("click", () => this._operaSettingsSave());
+    this.shadowRoot.getElementById("opera-source-check-primary").addEventListener("click", () => this._operaSourceCheck("primary"));
+    this.shadowRoot.getElementById("opera-source-check-backup").addEventListener("click", () => this._operaSourceCheck("backup"));
     this.shadowRoot.querySelector('[data-lab-menu-key="opera"]').addEventListener("toggle", e => {
       if (e.target.open) {this._operaSettingsLoad();this._nasaMosaicSettings();}
     });

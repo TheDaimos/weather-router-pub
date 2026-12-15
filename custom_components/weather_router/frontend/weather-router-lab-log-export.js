@@ -20,6 +20,82 @@ if (!proto.__weatherRouterLogExportEnhanced) {
     return `"${text.replaceAll('"', '""')}"`;
   };
 
+  // Independent first barrier; backend export sanitization remains mandatory.
+  const provenanceUtc = value => {
+    if (typeof value !== "string" || value.length > 40 ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(value)) return null;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0,19) === value.slice(0,19)
+      ? date.toISOString() : null;
+  };
+  const provenanceStamp = value => typeof value === "string" && /^\d{8}T\d{6}Z$/.test(value) &&
+    provenanceUtc(`${value.slice(0,4)}-${value.slice(4,6)}-${value.slice(6,8)}T${value.slice(9,11)}:${value.slice(11,13)}:${value.slice(13,15)}Z`) ? value : null;
+  const sourceRoots = Object.freeze({
+    "s3.r1.cloud.eumetsat.int": "/openradar-24h/",
+    "object-store.os-api.cci1.ecmwf.int": "/openradar-24h-backup/",
+    "s3.waw3-1.cloudferro.com": "/openradar-24h/",
+  });
+  const sourceRoot = (host, value) => typeof host === "string" && Object.hasOwn(sourceRoots,host) &&
+    (value == null || value === `https://${host}${sourceRoots[host]}`)
+      ? {source_host:host, bucket_root:sourceRoots[host]} : null;
+  const operaHistory = rows => (Array.isArray(rows) ? rows : []).slice(-24).flatMap(row => {
+    const source = sourceRoot(row?.source_host, row?.source_url);
+    const time = provenanceUtc(row?.at_utc), stamp = provenanceStamp(row?.stamp);
+    return source && time && ["listing_ok","listing_failed","validated_original_stored",
+      "check_validated_rate_original","check_no_rate_object","check_listing_failed",
+      "check_original_validation_failed"].includes(row?.outcome)
+      ? [{...source, at_utc:time, outcome:row.outcome, stamp}] : [];
+  });
+  const operaSuccesses = value => {
+    const result = {};
+    for (const host of Object.keys(sourceRoots)) {
+      const time = provenanceUtc(value?.[host]?.at_utc), stamp = provenanceStamp(value?.[host]?.stamp);
+      if (time && stamp) result[host] = {at_utc:time, stamp};
+    }
+    return result;
+  };
+  const safeDwdRows = snapshot => {
+    const result = [], seen = new Set();
+    const records = Array.isArray(snapshot?.entries) ? snapshot.entries.slice(-24).reverse() : [snapshot];
+    const codes = ["ok","tls_error","dns_error","timeout","http_error","invalid_wms","network_error"];
+    const errors = ["ClientConnectorSSLError","ClientConnectorCertificateError","SSLError","DNSResolutionError","TimeoutError","InvalidWMSResponse","HTTPResponseError","NetworkError"];
+    const number = value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 300000 ? value : null;
+    const hosts = (rows, max) => (Array.isArray(rows) ? rows : []).slice(-max).flatMap(row => {
+      if (!["maps.dwd.de","brz-maps.dwd.de"].includes(row?.host) || !codes.includes(row?.result_code)) return [];
+      const item = {host:row.host, result_code:row.result_code, duration_ms:number(row.duration_ms)};
+      for (const key of ["started_at_utc","at_utc","last_success_at_utc","last_error_at_utc"]) item[key] = provenanceUtc(row[key]);
+      for (const key of ["error_class","last_error_class"]) item[key] = errors.includes(row[key]) ? row[key] : null;
+      if (Number.isInteger(row.http_status) && row.http_status >= 100 && row.http_status <= 599) item.http_status = row.http_status;
+      return [item];
+    });
+    for (const record of records) {
+      for (const row of (Array.isArray(record?.routing?.coverage_preflight) ? record.routing.coverage_preflight : []).slice(0,12)) {
+        if (typeof row?.source_id !== "string" || !/^dwd\/[a-z][a-z0-9_]{0,80}$/.test(row.source_id) || seen.has(row.source_id)) continue;
+        const state = row.provider_state;
+        if (!state || typeof state !== "object") continue;
+        seen.add(row.source_id);
+        const safe = {cache_valid:state.cache_valid === true, refresh_running:state.refresh_running === true};
+        for (const key of ["cache_ttl_remaining_seconds","retry_after_seconds","refresh_scheduled_in_seconds","network_wait_ms","xml_parse_ms","bbox_validation_ms"]) safe[key] = number(state[key]);
+        for (const key of ["last_verified_at_utc","last_replan_at_utc"]) safe[key] = provenanceUtc(state[key]);
+        safe.wms_failure_kind = errors.includes(state.wms_failure_kind) ? state.wms_failure_kind : null;
+        safe.lookup_stage = ["aggregate_wms","aggregate_layer_bbox","global_wms","layer_specific_wms","verified","failed"].includes(state.lookup_stage) ? state.lookup_stage : null;
+        safe.wms_request_stage = ["network_wait","xml_parse","xml_validated","verified","provider_error"].includes(state.wms_request_stage) ? state.wms_request_stage : null;
+        safe.refresh_reason = ["automatic_cold_retry","nonblocking_v2_cold_cache","expired_or_cold_cache","scheduled_pre_expiry","request_pre_expiry"].includes(state.refresh_reason) ? state.refresh_reason : null;
+        safe.wms_hosts = hosts(state.wms_hosts,2);
+        safe.wms_source_history = hosts(state.wms_source_history,4);
+        result.push({source_id:row.source_id, at_utc:provenanceUtc(record.ended_at), provider_state:safe});
+        if (result.length >= 12) return result;
+      }
+    }
+    return result;
+  };
+
+  proto._wrSafeOperaSourceProvenance = function(monitor) {
+    return {source_history:operaHistory(monitor?.source_history),
+      source_last_success:operaSuccesses(monitor?.source_last_success),
+      source_last_probe_success:operaSuccesses(monitor?.source_last_probe_success)};
+  };
+
   proto._wrLogSnapshotForExport = function() {
     const snapshot = this._wrEventLogSnapshot();
     const providers = (this._providers || []).map(provider => ({
@@ -202,6 +278,9 @@ if (!proto.__weatherRouterLogExportEnhanced) {
       safeRing.version = ring.version || snapshot.version || snapshot.build || null;
       safeRing.loader = ring.loader || null;
       safeRing.monitor_enabled = monitor.enabled === true;
+      safeRing.source_history = operaHistory(monitor.source_history);
+      safeRing.source_last_success = operaSuccesses(monitor.source_last_success);
+      safeRing.source_last_probe_success = operaSuccesses(monitor.source_last_probe_success);
       safeRing.interval_seconds = number(monitor.interval_seconds);
       safeRing.original_bytes = number(storage.original_bytes);
       safeRing.original_mib = number(storage.original_mib);
@@ -256,7 +335,7 @@ if (!proto.__weatherRouterLogExportEnhanced) {
       safeRing.storage_available = false;
       safeRing.error = "ring_status_unavailable";
     }
-    snapshot = {...snapshot, opera_ring_buffer: safeRing};
+    snapshot = {...snapshot, opera_ring_buffer: safeRing, dwd_coverage_preflight:safeDwdRows(snapshot)};
     const target = "archive";
     let state = await this._wrLogGitStatus(target);
     if (!state?.configured) {

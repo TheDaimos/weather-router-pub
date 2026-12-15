@@ -14,6 +14,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 
+from .consumer_api_monitor import _dwd_source_provenance
 from .consumer_profiles import (
     profile_allows_capability,
     profile_allows_candidate,
@@ -762,11 +763,14 @@ async def websocket_consumer_resolve_mosaic(
                                     "xml_parse_ms",
                                     "bbox_validation_ms",
                                     "wms_failure_kind",
+                                    "last_replan_at_utc",
                                 }
                                 entry["provider_state"] = {
                                     k: v for k, v in state.items() if k in allowed
                                     and isinstance(v, (bool, int, float, str, type(None)))
                                 }
+                                if row.provider.id == "dwd":
+                                    entry["provider_state"].update(_dwd_source_provenance(state))
                         except Exception:  # noqa: BLE001 - diagnostics cannot break routing
                             pass
                     coverage_preflight.append(entry)

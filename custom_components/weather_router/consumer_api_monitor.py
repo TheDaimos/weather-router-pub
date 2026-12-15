@@ -5,6 +5,7 @@ from collections import deque
 from datetime import UTC, datetime
 import json
 import math
+from math import isfinite
 import re
 from time import monotonic
 from typing import Any
@@ -73,6 +74,68 @@ def _providers_from_response(value: Any, *, limit: int = 12) -> list[str]:
                 visit(child, depth + 1)
     visit(value)
     return found[:limit]
+
+
+def _dwd_source_provenance(state: dict[str, Any]) -> dict[str, Any]:
+    """Allowlisted diagnostics only; never influences provider eligibility/routing."""
+    result = {}
+    for key, limit in (("wms_hosts", 2), ("wms_source_history", 4)):
+        rows = state.get(key)
+        safe = []
+        for row in rows[-limit:] if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or row.get("host") not in {"maps.dwd.de", "brz-maps.dwd.de"}:
+                continue
+            if row.get("result_code") not in {"ok", "tls_error", "dns_error", "timeout", "http_error", "invalid_wms", "network_error"}:
+                continue
+            item = {"host": row["host"], "result_code": row["result_code"]}
+            for name in ("started_at_utc", "at_utc", "last_success_at_utc", "last_error_at_utc"):
+                value = row.get(name)
+                if isinstance(value, str) and len(value) <= 40 and re.fullmatch(r"[0-9T:.+-]+Z?", value):
+                    try:
+                        when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                        if when.utcoffset() is not None and when.utcoffset().total_seconds() == 0:
+                            item[name] = when.isoformat().replace("+00:00", "Z")
+                    except ValueError:
+                        pass
+            for name in ("error_class", "last_error_class"):
+                if row.get(name) in {"ClientConnectorSSLError", "ClientConnectorCertificateError", "SSLError", "DNSResolutionError", "TimeoutError", "InvalidWMSResponse", "HTTPResponseError", "NetworkError"}:
+                    item[name] = row[name]
+            value = row.get("duration_ms")
+            if type(value) in (int, float) and isfinite(value) and 0 <= value <= 300000:
+                item["duration_ms"] = value
+            value = row.get("http_status")
+            if type(value) is int and 100 <= value <= 599:
+                item["http_status"] = value
+            safe.append(item)
+        result[key] = safe
+    return result
+
+
+def _routing_with_source_provenance(safe: Any, raw: Any) -> Any:
+    """Keep the shared WMS provenance once, without relaxing generic depth limits."""
+    if not isinstance(safe, dict) or not isinstance(raw, dict):
+        return safe
+    rows = raw.get("coverage_preflight")
+    copies = safe.get("coverage_preflight")
+    if not isinstance(rows, list) or not isinstance(copies, list):
+        return safe
+    written = False
+    for row, copy in zip(rows[:12], copies[:12]):
+        if not isinstance(row, dict) or not isinstance(copy, dict):
+            continue
+        source = row.get("source_id")
+        state = row.get("provider_state")
+        target = copy.get("provider_state")
+        if (not isinstance(source, str) or not re.fullmatch(r"dwd/[a-z][a-z0-9_]{0,80}", source)
+                or not isinstance(state, dict) or not isinstance(target, dict)):
+            continue
+        target.pop("wms_hosts", None)
+        target.pop("wms_source_history", None)
+        if not written:
+            provenance = _dwd_source_provenance(state)
+            target.update(provenance)
+            written = bool(provenance["wms_hosts"] or provenance["wms_source_history"])
+    return safe
 
 
 class ConsumerApiMonitor:
@@ -192,7 +255,7 @@ class ConsumerApiMonitor:
         token["result"] = result if result in _ALLOWED_RESULTS else "error"
         token["error_code"] = str(error_code)[:128] if error_code else None
         token["providers"] = [str(p)[:128] for p in (providers or [])[:12]]
-        token["routing"] = _safe(routing, locations=self.allow_locations)
+        token["routing"] = _routing_with_source_provenance(_safe(routing, locations=self.allow_locations), routing)
         token["response"] = _safe(response, locations=self.allow_locations)
         # Event relevance is independent of measurement age. Preserve a bounded
         # source/update/status summary even if the event payload is truncated.
@@ -301,6 +364,7 @@ class ConsumerApiMonitor:
                         "page", "page_size")
                     if k in time_request
                 }, locations=False)
+            token["routing"] = _routing_with_source_provenance(token["routing"], routing)
             token["truncated"] = True
             size = encoded_size()
         if size > _MAX_ENTRY_BYTES:

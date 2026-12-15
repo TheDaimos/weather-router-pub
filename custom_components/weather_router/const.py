@@ -14,7 +14,7 @@ DEV_BUILD_VERSION: Final = str(json.loads(
     (Path(__file__).with_name("manifest.json")).read_text(encoding="utf-8")
 )["version"])
 INTEGRATION_VERSION: Final = DEV_BUILD_VERSION
-DEV_LOADER_REV: Final = "1.0-loader-333"  # Preserve the 333 loader generation from DEV 0.10.330 in FINAL
+DEV_LOADER_REV: Final = "1.0-loader-336"  # 1.0.4 FINAL identity; API versions stay independent
 
 # Internal Lab/diagnostic API contract.
 API_CONTRACT_VERSION: Final = 1
@@ -236,7 +236,10 @@ DEFAULT_ENABLED_DOMAINS: Final = (
 LOCATION_DISCOVERY_DOMAINS: Final = ("person", "zone")
 LOCATION_DOMAINS: Final = LOCATION_DISCOVERY_DOMAINS
 
+CONF_GBIF_DOMAIN_CONSENT: Final = "gbif_domain_consent"
+
 DEFAULT_OPTIONS: Final = {
+    CONF_GBIF_DOMAIN_CONSENT: False,
     CONF_REFERENCE_LOCATION: DEFAULT_REFERENCE_LOCATION,
     CONF_ROUTER_ENABLED: True,
     CONF_SHOW_SIDEBAR_PANEL: True,

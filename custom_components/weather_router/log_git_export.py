@@ -103,7 +103,7 @@ def _archive_type(schema: str) -> str:
 def _archive_version(snapshot: dict[str, Any]) -> str:
     """Extract a real version or fall back to the running WeatherRouter build."""
     for raw in (snapshot.get("version"), snapshot.get("build")):
-        match = re.search(r"\b\d+\.\d+\.\d+\b", str(raw or ""))
+        match = re.search(r"(?<![\w.])\d+\.\d+\.\d+(?:\.\d+)?(?![\w.])", str(raw or ""))
         if match:
             return match.group()
     return DEV_BUILD_VERSION

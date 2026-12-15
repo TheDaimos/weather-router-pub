@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import re
+import socket
+import ssl
 import zipfile
 from time import monotonic
 from typing import Any
@@ -238,6 +240,48 @@ _coverage_refresh_next_at: dict[str, float] = {}
 _coverage_last_verified_at: dict[str, str] = {}
 _coverage_last_refresh_reason: dict[str, str] = {}
 _dwd_wms_fetch_phases: dict[str, float | str | None] = {}
+_dwd_wms_hosts: dict[str, dict[str, Any]] = {}
+_dwd_wms_history: list[dict[str, Any]] = []
+_coverage_last_replan_at: dict[str, str] = {}
+
+
+def _wms_failure(err: Exception) -> tuple[str, str]:
+    """Finite diagnostic codes only; never exception messages, URLs or addresses."""
+    name = type(err).__name__
+    if isinstance(err, ssl.SSLError) or name in {
+        "ClientConnectorCertificateError", "ClientConnectorSSLError", "ServerFingerprintMismatch",
+    }:
+        return "tls_error", name if name in {"ClientConnectorCertificateError", "ClientConnectorSSLError"} else "SSLError"
+    if isinstance(err, socket.gaierror) or isinstance(getattr(err, "os_error", None), socket.gaierror) or name == "ClientConnectorDNSError":
+        return "dns_error", "DNSResolutionError"
+    if isinstance(err, (TimeoutError, asyncio.TimeoutError)):
+        return "timeout", "TimeoutError"
+    if isinstance(err, ET.ParseError) or isinstance(err, ValueError):
+        return "invalid_wms", "InvalidWMSResponse"
+    if isinstance(getattr(err, "status", None), int):
+        return "http_error", "HTTPResponseError"
+    return "network_error", "NetworkError"
+
+
+def _record_wms_host(base: str, started: str, begun: float, code: str,
+                     error_class: str | None = None, status: int | None = None) -> None:
+    host = urlsplit(base).hostname
+    if host not in {"maps.dwd.de", "brz-maps.dwd.de"}:
+        return
+    at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    item = {"host": host, "started_at_utc": started, "at_utc": at,
+            "duration_ms": round(max(0.0, monotonic() - begun) * 1000, 2),
+            "result_code": code, "error_class": error_class,
+            "http_status": status if type(status) is int and 100 <= status <= 599 else None}
+    state = _dwd_wms_hosts.setdefault(host, {})
+    state.update(item)
+    if code == "ok":
+        state["last_success_at_utc"] = at
+    else:
+        state["last_error_at_utc"] = at
+        state["last_error_class"] = error_class
+    _dwd_wms_history.append(item)
+    del _dwd_wms_history[:-16]
 # The worldwide WMS fallback is one service document shared by all DWD layers.
 _global_wms_cache: dict[str, dict[str, Any]] = {}
 _global_wms_inflight_loop: asyncio.AbstractEventLoop | None = None
@@ -840,6 +884,7 @@ async def _fetch_capabilities_uncached(
             "stage": "get_capabilities",
         }
         begun = monotonic()
+        started = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         _dwd_wms_fetch_phases.update({
             "stage": "network_wait",
             "network_wait_ms": None,
@@ -859,6 +904,9 @@ async def _fetch_capabilities_uncached(
             parsing_begun = monotonic()
             _dwd_wms_fetch_phases["stage"] = "xml_parse"
             root = await _parse_wms_document(hass, payload)
+            if (_local_name(root.tag) not in {"WMS_Capabilities", "WMT_MS_Capabilities"}
+                    or not any(_local_name(el.tag) == "Layer" for el in root.iter())):
+                raise ValueError("invalid_wms_capabilities")
             _dwd_wms_fetch_phases["xml_parse_ms"] = round(
                 (monotonic() - parsing_begun) * 1000, 2
             )
@@ -866,15 +914,18 @@ async def _fetch_capabilities_uncached(
             record["xml_root"] = _local_name(root.tag)
             record["wms_version"] = root.attrib.get("version")
             record["ok"] = True
+            _record_wms_host(base, started, begun, "ok", status=response.status)
         except Exception as err:  # noqa: BLE001 - provider host failover is intentional
             _dwd_wms_fetch_phases.update({
                 "stage": "provider_error",
-                "last_failure_kind": type(err).__name__[:64],
+                "last_failure_kind": _wms_failure(err)[1],
                 "network_wait_ms": round((monotonic() - begun) * 1000, 2),
             })
             record["ok"] = False
-            record["exception_type"] = type(err).__name__
-            record["message"] = str(err)
+            code, error_class = _wms_failure(err)
+            record["exception_type"] = error_class
+            record["result_code"] = code
+            _record_wms_host(base, started, begun, code, error_class, record.get("http_status"))
             if attempts is not None:
                 attempts.append(record)
             last_error = err
@@ -1794,6 +1845,7 @@ class DwdProvider:
         spec: _LayerSpec,
         *,
         refresh_if_aging: bool = False,
+        retry_once: bool = True,
     ) -> asyncio.Task[dict[str, Any]]:
         """One finite task per verified WMS layer; isolate V2 cancellation."""
         loop = asyncio.get_running_loop()
@@ -1831,6 +1883,7 @@ class DwdProvider:
                     "dwd_coverage_verified": True,
                     "coverage_source": "dwd",
                 })
+                _coverage_last_replan_at[spec.layer] = datetime.now(timezone.utc).isoformat()
                 return result
             except Exception:
                 _coverage_lookup_stage[spec.layer] = "failed"
@@ -1848,6 +1901,37 @@ class DwdProvider:
                         hass, spec,
                         delay_seconds=_COVERAGE_REFRESH_RETRY_SECONDS,
                     )
+                elif retry_once:
+                    # A cold failed lookup otherwise has no timer and depends on
+                    # another consumer request. One bounded retry, never a loop.
+                    old_handle = _coverage_refresh_handles.pop(spec.layer, None)
+                    if old_handle is not None:
+                        old_handle.cancel()
+                    def retry() -> None:
+                        _coverage_refresh_handles.pop(spec.layer, None)
+                        _coverage_refresh_next_at.pop(spec.layer, None)
+                        if _coverage_inflight_loop is not loop:
+                            return
+                        entries = getattr(getattr(hass, "config_entries", None), "async_entries", None)
+                        if not callable(entries):
+                            return
+                        enabled = False
+                        for entry in entries("weather_router"):
+                            runtime = getattr(entry, "runtime_data", None)
+                            getter = getattr(runtime, "routing_settings", None)
+                            if not callable(getter):
+                                continue
+                            settings = getter()
+                            if (settings.get("router_enabled") is True
+                                    and "dwd" in settings.get("enabled_providers", ())
+                                    and set(getattr(self, "router_domains", ("weather",))).intersection(settings.get("enabled_domains", ()))):
+                                enabled = True
+                        if not enabled:
+                            return
+                        _coverage_last_refresh_reason[spec.layer] = "automatic_cold_retry"
+                        self._start_coverage_lookup(hass, spec, retry_once=False)
+                    _coverage_refresh_next_at[spec.layer] = monotonic() + _COVERAGE_REFRESH_RETRY_SECONDS
+                    _coverage_refresh_handles[spec.layer] = loop.call_later(_COVERAGE_REFRESH_RETRY_SECONDS, retry)
                 raise
 
         task = loop.create_task(
@@ -1994,6 +2078,9 @@ class DwdProvider:
             "xml_parse_ms": _dwd_wms_fetch_phases.get("xml_parse_ms"),
             "bbox_validation_ms": _dwd_wms_fetch_phases.get("bbox_validation_ms"),
             "wms_failure_kind": _dwd_wms_fetch_phases.get("last_failure_kind"),
+            "wms_hosts": [dict(_dwd_wms_hosts[h]) for h in ("maps.dwd.de", "brz-maps.dwd.de") if h in _dwd_wms_hosts],
+            "wms_source_history": [dict(row) for row in _dwd_wms_history[-16:]],
+            "last_replan_at_utc": _coverage_last_replan_at.get(spec.layer),
         }
 
     async def _async_get_coverage_uncached(

@@ -71,7 +71,7 @@ class OperaCogFetch:
     async def fetch(self, *, filename: str, valid_at: datetime, now: datetime):
         age_limit = self._max_age_seconds()
         url = object_url(filename=filename, valid_at=valid_at, now=now, max_age_seconds=age_limit)
-        product, _ = frame_id(filename, source_time=valid_at, now=now)
+        product, _ = frame_id(filename, source_time=valid_at, now=now, max_age_seconds=age_limit)
         try:
             await asyncio.wait_for(self._slots.acquire(), timeout=0.2)
         except asyncio.TimeoutError as exc:

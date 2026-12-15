@@ -1,6 +1,6 @@
 # WeatherRouter 1.0.4 FINAL – Kandidatenprüfung
 
-Stand: 15.12.2026 · Status: isolierte Vorbereitung / keine Veröffentlichung allein durch dieses Dokument.
+Stand: 15.12.2026 · Status: **WeatherRouter 1.0.4 FINAL veröffentlicht**, Geräteabnahme bleibt getrennt.
 
 ## Quelle und Autorisierung
 Geprüfte private Quelle: `TheDaimos/weather-router-dev@review/wr-1.0.4.2-final-stabilization-2026-12-15`, HEAD `280681ab95e880a26f3a3fdf3a2ef726482f68f4`, Funktionsfix `3bf7e4a7776e579591b4e6b64bee952cbc2c0464`.
@@ -17,12 +17,21 @@ Betreiber bestätigt: ausschließlich bestehendes Eigenwerk, Lizenz und zentrale
 - Der funktionierende private Branch `deploy/dev`, der Rückfallbranch und PROD bleiben unverändert.
 
 ## Abnahmekette vor Veröffentlichung
-1. [ ] Git-Trees/184 Runtime-Blobs gegen private Quelle und genau fünf autorisierte Metadaten-/Anzeigeausnahmen unabhängig prüfen.
-2. [ ] Öffentliche Kandidaten-QA tatsächlich erfolgreich; Workflow/Commit/Artefakte und Prüfsummen nachweisen. Der öffentliche Prüflauf ist nicht die vollständige private Testsuite.
-3. [ ] V1.0.3-FINAL-Vertrag, HACS, Installation und Lizenz dokumentiert vergleichen, reale Upgrade-/Rollback-Risiken prüfen.
-4. [ ] Genaue Veröffentlichungskandidaten-SHA, Release-Namen und README-/Metadaten-Konsistenz prüfen.
-5. [ ] Veröffentlichung nur vom exakt geprüften Codebestand in `TheDaimos/weather-router-pub` als `v1.0.4`, ohne alte `v1.0.3`-Assets zu überschreiben; danach GitHub-Release/ZIP/SHA256/Source-Tag unabhängig prüfen.
+1. [x] 184 Runtime-Blobs geprüft: 179 identisch mit der privaten QA-Quelle, exakt fünf zugelassene Versions-/Anzeigeanpassungen.
+2. [x] Öffentliche Kandidaten-QA grün: [Run 49489292472](https://github.com/TheDaimos/weather-router-pub/actions/runs/49489292472). Nicht identisch mit der vollständigen privaten Testsuite.
+3. [x] Lizenz, Copyright, Branding und HACS-Dateien byteidentisch zur bisherigen 1.0.3 FINAL. [ ] Reales Update/HA-Rollback der neuen FINAL noch nicht geprüft.
+4. [x] Versions-, README-, Manifest- und Quellidentität der neuen 1.0.4 FINAL geprüft; 1.0-loader-336.
+5. [x] [Release v1.0.4](https://github.com/TheDaimos/weather-router-pub/releases/tag/v1.0.4) veröffentlicht, [Publisher Run 49489728509](https://github.com/TheDaimos/weather-router-pub/actions/runs/49489728509) grün. ZIP und SHA256SUMS veröffentlicht; Tag zeigt auf `e5f363cdf5a6b7e815cea34d04a4a147b293d13a`. V1.0.3 erhalten. Eine externe erneute ZIP-Byteprüfung ist noch nicht nachgewiesen.
 6. [ ] Betreiberabnahme echter Installationen als separate Evidenz; keine Behauptung realer HA-Fresh-Install-/PROD-Tests ohne tatsächlichen Nachweis.
 
 ## Rückfall
 `v1.0.3` bleibt die veröffentlichte Vorgängerversion; privater betriebsfähiger Rückfall `protected/wr-1.0.4.2-loader336-2026-12-14` bleibt unangetastet. Kein automatischer Rollback einer HA-Installation.
+
+## Tatsächlich veröffentlichte Artefakte (15.12.2026)
+
+- GitHub-Release: https://github.com/TheDaimos/weather-router-pub/releases/tag/v1.0.4 · veröffentlicht 07:38:36 UTC, kein Draft/Prerelease.
+- `WeatherRouter-1.0.4-FINAL.zip`: 2.236.183 Bytes, GitHub-Asset-SHA256 `14e7551c371b38584c7f74d6907d4c6965054baba357f04bd21b80fae9acd2bf`.
+- `SHA256SUMS`: 96 Bytes, GitHub-Asset-SHA256 `430c431801889c6ffa951a21e44f2722e8d234041d7a3a4ee574539ad0fdd391`.
+- Publikationslauf [49489728509](https://github.com/TheDaimos/weather-router-pub/actions/runs/49489728509): ZIP-Integrität und `sha256sum -c` bestanden, Release inkl. zweier Dateien nachträglich über die GitHub API bestätigt.
+- Erster Publisher-Lauf 49489415714 baute das ZIP erfolgreich, aber Release-API verweigerte wegen GitHub-Workflowberechtigungen (HTTP 403) den zunächst auf einen älteren Workflow-Commit gerichteten Tag. Veröffentlichung im korrigierten Lauf erfolgreich.
+- DEV/DRA, geschützter Rückfallbranch und PROD unverändert. HA-Geräte-/Upgrade-/Rollback-Abnahme **nicht** nachträglich als durchgeführt ausgeben.

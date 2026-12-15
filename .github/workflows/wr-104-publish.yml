@@ -81,7 +81,7 @@ jobs:
           fi
           gh release create v1.0.4 dist/WeatherRouter-1.0.4-FINAL.zip dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
-            --target ea1820f4add60dbfd655dad5008ee5aedecc0b2f \
+            --target "$GITHUB_SHA" \
             --title "WeatherRouter 1.0.4 FINAL" \
             --notes-file docs/WR_104_RELEASE_NOTES.md \
             --latest

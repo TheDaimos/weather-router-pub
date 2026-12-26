@@ -1,0 +1,7 @@
+{
+  "schema": "weather_router.build_identity.v1",
+  "version": "1.0.7",
+  "loader": 360,
+  "channel": "FINAL",
+  "source_commit": null
+}

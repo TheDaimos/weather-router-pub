@@ -661,6 +661,44 @@ if (!proto.__weatherRouterRoutingEnhanced) {
       `;
     };
 
+
+    // Shared presentation model; both surfaces write to the same HA options.
+    const dwdGroups = Array.isArray(settings.dwd_product_groups) ? settings.dwd_product_groups : [];
+    const healthRows = Array.isArray(this._dwdCategoryStatus?.groups)
+      ? this._dwdCategoryStatus.groups : [];
+    const dwdStatusById = new Map(healthRows.flatMap(group =>
+      (group.products || []).map(product => [product.id, product])));
+    const dwdStatusText = {
+      ready: "Quelle bereit", no_active_warning: "Keine aktuelle amtliche Warnung",
+      no_data: "Zurzeit keine Daten", stale: "Daten veraltet",
+      source_error: "Datenquellenfehler", temporarily_unavailable: "Quelle vorübergehend gestört",
+      not_covered: "Standort nicht abgedeckt", disabled: "Deaktiviert",
+      not_supported: "Noch nicht unterstützt", not_checked: "Noch keine Prüfung",
+      loading: "Daten werden geprüft"
+    };
+    const renderDwdPreferences = view => dwdGroups.map(group => `
+      <details class="router-provider-group" data-router-fold-key="dwd-${view}-${this._escape(group.id)}"
+        ${foldOpen(`dwd-${view}-${group.id}`, group.id === "traffic") ? "open" : ""}>
+        <summary><span class="router-provider-group-title">${this._escape(group.title)}</span>
+          <span class="router-fold-count">${group.products.filter(p => p.selected).length}/${group.products.length} gewählt</span>
+        </summary>
+        <div class="router-provider-list">
+          ${group.products.map(item => `
+            <label class="router-provider">
+              <input type="checkbox" data-dwd-product="${this._escape(item.id)}"
+                ${item.selected ? "checked" : ""}>
+              <span><span class="router-provider-name">${this._escape(item.label)}</span>
+                <span class="router-provider-meta">
+                  ${this._escape(dwdStatusText[dwdStatusById.get(item.id)?.status] ||
+                    (item.supported ? "Noch keine Prüfung" : "Quelle noch nicht angebunden"))}
+                  · ${item.data_kind === "model" ? "Prognose" :
+                    item.data_kind === "warning" ? "Amtliche Warnung" : "Messung"}
+                </span>
+              </span>
+            </label>`).join("")}
+        </div>
+      </details>`).join("");
+
     const providerGroups = providerGroupDescriptors.map(group => {
       const entries = providerGroupsByKey.get(group.id) || [];
       if (!entries.length) return "";
@@ -765,21 +803,6 @@ if (!proto.__weatherRouterRoutingEnhanced) {
         </label>
       </div>
 
-      <div class="router-master">
-        <div>
-          <strong>GBIF ausdrücklich erlauben</strong>
-          <small>GBIF benötigt zum Schutz Ihrer Entscheidung eine zusätzliche Bestätigung,
-            auch bei bestehenden Installationen. Erst danach dürfen GBIF-Vorkommensdaten
-            abgefragt werden. Router, biologischer Fachbereich und GBIF müssen ebenfalls
-            aktiv sein. Ausschalten widerruft die Zustimmung; andere Dienste bleiben unverändert.</small>
-        </div>
-        <label class="router-switch">
-          <input id="router-gbif-consent" type="checkbox"
-            ${settings.gbif_domain_consent === true ? "checked" : ""}>
-          <span>${settings.gbif_domain_consent === true ? "Bestätigt" : "Nicht bestätigt"}</span>
-        </label>
-      </div>
-
       <details class="router-fold" data-router-fold-key="router-domains"
         ${foldOpen("router-domains", false) ? "open" : ""}>
         <summary>
@@ -826,6 +849,22 @@ if (!proto.__weatherRouterRoutingEnhanced) {
               <div class="router-provider-overview">${providerCards}</div>
             `
           }
+          <div class="router-provider-groups">
+            <h4>DWD · Verkehrs- & Wetterprodukte</h4>
+            <small>Alle Produkte sind vorausgewählt und einzeln abwählbar.
+              Nicht unterstützte Quellen bleiben unabhängig davon inaktiv.</small>
+            ${renderDwdPreferences("provider")}
+          </div>
+        </div>
+      </details>
+      <details class="router-fold" data-router-fold-key="router-dwd-module"
+        ${foldOpen("router-dwd-module", false) ? "open" : ""}>
+        <summary><span class="router-fold-title">DWD-Modul · Einstellungen</span>
+          <span class="router-fold-count">Individuelle Produkte</span></summary>
+        <div class="router-fold-body">
+          <small>Dieselben gespeicherten Schalter wie in den Providereinstellungen.
+            Manuelle Abwahlen bleiben nach Neustart erhalten.</small>
+          <div class="router-provider-groups">${renderDwdPreferences("module")}</div>
         </div>
       </details>
 
@@ -874,11 +913,6 @@ if (!proto.__weatherRouterRoutingEnhanced) {
       });
     }
 
-    const gbifConsent = host.querySelector("#router-gbif-consent");
-    gbifConsent?.addEventListener("change", () => {
-      void this._routingUpdate({ gbif_domain_consent: Boolean(gbifConsent.checked) });
-    });
-
     const master = host.querySelector("#router-master-enabled");
     master?.addEventListener("change", () => {
       void this._routingUpdate({ router_enabled: Boolean(master.checked) });
@@ -895,6 +929,14 @@ if (!proto.__weatherRouterRoutingEnhanced) {
       });
     }
 
+    for (const control of host.querySelectorAll("[data-dwd-product]")) {
+      control.addEventListener("change", () => {
+        void this._routingUpdate({
+          dwd_product_preferences: { [control.dataset.dwdProduct]: Boolean(control.checked) }
+        });
+      });
+    }
+
     for (const control of host.querySelectorAll("[data-router-provider]")) {
       control.addEventListener("change", () => {
         const enabled = new Set(
@@ -904,6 +946,18 @@ if (!proto.__weatherRouterRoutingEnhanced) {
         else enabled.delete(control.dataset.routerProvider);
         void this._routingUpdate({ enabled_providers: [...enabled] });
       });
+    }
+  };
+
+  proto._dwdLoadCategoryStatus = async function() {
+    this._dwdCategoryStatus = null;
+    if (!this._hass) return;
+    try {
+      this._dwdCategoryStatus = await this._hass.callWS({
+        type: "weather_router/dwd_category_status"
+      });
+    } catch (error) {
+      this._wrLog?.("dwd_category_status_unavailable", { error }, "warning");
     }
   };
 
@@ -924,6 +978,7 @@ if (!proto.__weatherRouterRoutingEnhanced) {
       });
       this._routingSettings = settings;
       this._routingSettingsLoaded = true;
+      await this._dwdLoadCategoryStatus();
       if (render) this._routingRender();
       return settings;
     } catch (error) {
@@ -951,6 +1006,7 @@ if (!proto.__weatherRouterRoutingEnhanced) {
       });
       this._routingSettings = response;
       this._routingSettingsLoaded = true;
+      await this._dwdLoadCategoryStatus();
       this._routingRender();
       this._wrLog?.("routing_settings_updated", {
         router_enabled: response.router_enabled,
@@ -962,17 +1018,17 @@ if (!proto.__weatherRouterRoutingEnhanced) {
           .length,
       });
 
-      // Refresh the provider catalog through the final wrapped method so every
-      // frontend module tears down capabilities that just became ineligible.
-      this._providers = [];
-      await this._ensureProviderCatalog();
-
-      // Routing changes alter provider eligibility immediately. Refresh every UI
-      // consumer that caches provider eligibility so diagnostics, counters and
-      // selectors never require a browser reload to reflect the new scope.
-      this._diagnosticRefreshSelectors?.();
-      this._renderWeatherLayers?.();
-      this._renderMedia?.();
+      // Do not reload provider catalog or rerender radar/media on preference-
+      // only edits. Those edits do not change provider eligibility or routing.
+      const preferenceOnly = Object.keys(patch).length === 1
+        && Object.prototype.hasOwnProperty.call(patch, "dwd_product_preferences");
+      if (!preferenceOnly) {
+        this._providers = [];
+        await this._ensureProviderCatalog();
+        this._diagnosticRefreshSelectors?.();
+        this._renderWeatherLayers?.();
+        this._renderMedia?.();
+      }
       this._routingRender();
 
       const freshStatus = this.shadowRoot?.querySelector("#router-save-state");

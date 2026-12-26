@@ -146,7 +146,7 @@ class GbifBiodiversityProvider:
     """Expose GBIF occurrence-density maps for selected biological hazard taxa."""
 
     id = "gbif_biodiversity"
-    name = "GBIF · Biologische Vorkommen"
+    name = "GBIF · Artenvielfalt & Wildtiere"
     revision = _PROVIDER_REVISION
 
     def capabilities(self) -> tuple[CapabilityInfo, ...]:
@@ -157,9 +157,10 @@ class GbifBiodiversityProvider:
         groups = sorted({_GROUP_LABELS[item.group] for item in layers})
         return ProviderInfo(
             summary=(
-                "GBIF vermittelt weltweit Biodiversitäts-Vorkommensdaten aus vielen "
-                "wissenschaftlichen, behördlichen und Community-Datensätzen. WeatherRouter "
-                "nutzt die offizielle GBIF-Map-API für rasterisierte Vorkommensdichten."
+                "Internationale Datenquelle für dokumentierte Vorkommen von Tier- und "
+                "Pflanzenarten. Standortbezogene Artenabfragen werden bei aktiviertem "
+                "Provider durchgeführt. GBIF liefert Artennachweise, keine garantierten "
+                "Echtzeit-Gefahrenmeldungen."
             ),
             coverage="Global · datenabhängig",
             strengths=(
@@ -175,7 +176,7 @@ class GbifBiodiversityProvider:
                 "Beobachtungs-/Publikationsbias möglich",
                 "unterliegende Datensatzlizenzen und Attribution beachten",
             ),
-            documentation_url=_DOC_URL,
+            documentation_url="https://www.gbif.org/",
             attribution="GBIF.org · GBIF-mediated occurrence data",
             services=(
                 {
@@ -237,7 +238,7 @@ class GbifBiodiversityProvider:
             params=match_params,
             headers={
                 "Accept": "application/json",
-                "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)",
+                "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)",
             },
             timeout=20,
         ) as response:

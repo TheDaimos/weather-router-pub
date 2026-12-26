@@ -859,8 +859,8 @@ async def websocket_consumer_resolve_mosaic(
                                    and profile_allows_provider(profile, "opera")),
                 )
                 try:
-                    config_path = getattr(getattr(hass, "config", None), "path", None)
-                    dwd_cache = config_path("weather_router", "dwd-validity") if callable(config_path) else None
+                    from .storage_runtime import dwd_validity_dir
+                    dwd_cache = dwd_validity_dir(hass) if getattr(hass, "config", None) is not None else None
                     result = await resolve_mosaic_snapshot(query, sources=sources, nasa_complement=nasa_enabled,nasa_coverage_uncertain=bool(nasa_unknown),nasa_parallelism=configured_parallel(configured_entries[0].options) if configured_entries else 6,nasa_transport_revision=configured_entries[0].options.get("nasa_transport_revision",0) if configured_entries else 0,dwd_validity_cache=dwd_cache)
                     if result.get("spatial_contract_version") == 2 and dwd_cache is not None:
                         # Entirely detached from the consumer/provider deadline.

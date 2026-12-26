@@ -27,7 +27,7 @@ from .hazard_common import (
 )
 
 _API = "https://api.weather.gov"
-_USER_AGENT = "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)"
+_USER_AGENT = "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)"
 _HEADERS = {
     "User-Agent": _USER_AGENT,
     "Accept": "application/geo+json",

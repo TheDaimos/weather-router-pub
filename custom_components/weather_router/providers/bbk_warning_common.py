@@ -14,7 +14,7 @@ from .hazard_common import geometry_intersects_bbox, normalize_severity
 _BASE_URL = "https://warnung.bund.de/api31"
 _HEADERS = {
     "Accept": "application/json,application/geo+json,*/*",
-    "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)",
+    "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)",
 }
 
 

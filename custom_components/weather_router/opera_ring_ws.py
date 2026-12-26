@@ -135,14 +135,19 @@ async def ws_opera_ring(hass, connection, msg):
         elif action == "clear":
             if msg.get("confirm") is not True:
                 raise ValueError("confirmation_required")
-            if monitor is not None:
-                await monitor.stop()
-            try:
-                await hass.async_add_executor_job(partial(store.clear, confirmed=True))
-            finally:
-                # The operator's prior opt-in is preserved even on disk failure.
-                if monitor is not None and monitor.enabled:
-                    await monitor.start()
+            if hass.data.get(DOMAIN, {}).get("storage_pool") is not None:
+                from .storage_runtime import storage_action
+                await storage_action(hass, entries[0], {
+                    "action":"clear", "product":"opera/rate", "confirm":True})
+            else:
+                if monitor is not None:
+                    await monitor.stop()
+                try:
+                    await hass.async_add_executor_job(partial(store.clear, confirmed=True))
+                finally:
+                    # Preserve the operator's prior opt-in on legacy hosts.
+                    if monitor is not None and monitor.enabled:
+                        await monitor.start()
         storage = await hass.async_add_executor_job(store.snapshot)
         from .opera_preview_age_policy import preview_continuity_from_entries
         entries = hass.config_entries.async_entries(DOMAIN)

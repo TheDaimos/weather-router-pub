@@ -15,6 +15,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .build_identity import build_identity
 from .const import (
     API_CONTRACT_VERSION,
     CONF_ENABLED_DOMAINS,
@@ -31,6 +32,8 @@ from .const import (
     ROUTER_TOPICS,
 )
 from .consumer_profiles import normalize_consumer_profile
+from .dwd_core.preferences import SELECTION_KEY, normalize_selections, view_groups, update_selections
+from .dwd_core.category_health import category_health
 from .log_git_export import WeatherRouterLogExportError, WeatherRouterLogGitClient
 from .providers import provider_catalog
 from .routing_diagnostic_core import (
@@ -176,16 +179,16 @@ def _routing_settings(hass: HomeAssistant) -> dict[str, Any]:
     if callable(resolver):
         settings = resolver()
         return {
-            "gbif_domain_consent": settings.get("gbif_domain_consent") is True,
             "router_enabled": bool(settings["router_enabled"]),
             "enabled_domains": set(settings["enabled_domains"]),
             "enabled_providers": set(settings["enabled_providers"]),
+            "dwd_product_preferences": normalize_selections(settings.get("dwd_product_preferences")),
         }
     return {
-        "gbif_domain_consent": entry.options.get("gbif_domain_consent") is True,
         "router_enabled": bool(entry.options.get(CONF_ROUTER_ENABLED, True)),
         "enabled_domains": set(entry.options.get(CONF_ENABLED_DOMAINS, ())),
         "enabled_providers": set(entry.options.get(CONF_ENABLED_PROVIDERS, ())),
+        "dwd_product_preferences": normalize_selections(entry.options.get(SELECTION_KEY)),
     }
 
 
@@ -220,8 +223,6 @@ def _provider_policy(
     if not settings["router_enabled"]:
         return False, "router_disabled"
     if provider.id not in settings["enabled_providers"]:
-        return False, "provider_disabled"
-    if provider.id == "gbif_biodiversity" and settings.get("gbif_domain_consent") is not True:
         return False, "provider_disabled"
     domains = set(getattr(provider, "router_domains", ("weather",)))
     if domains and not domains.intersection(settings["enabled_domains"]):
@@ -309,7 +310,6 @@ def _routing_settings_payload(
         )
     return {
         "schema": "weather_router.routing_settings.v1",
-        "gbif_domain_consent": settings.get("gbif_domain_consent") is True,
         "router_enabled": settings["router_enabled"],
         "domains": [
             {
@@ -320,6 +320,15 @@ def _routing_settings_payload(
             for domain_id, label in ROUTER_DOMAINS.items()
         ],
         "providers": provider_rows,
+        "dwd_product_preferences": normalize_selections(settings.get("dwd_product_preferences")),
+        "dwd_product_groups": view_groups(
+            settings.get("dwd_product_preferences"),
+            router_enabled=settings["router_enabled"],
+            dwd_provider_enabled="dwd" in settings["enabled_providers"]
+                and "weather" in settings["enabled_domains"],
+            allowed_network=True,  # CAP uses the authorized central persistent source.
+            enabled_products=frozenset({"official_warnings", "road_condition_forecast", "road_temperature_forecast", "station_observations", "point_forecast", "road_surface_observation"}),
+        ),
         "topic_groups": [
             {
                 "id": group_id,
@@ -353,14 +362,76 @@ async def websocket_routing_settings(
     )
 
 
+@websocket_api.websocket_command(
+    {vol.Required("type"): "weather_router/dwd_category_status"}
+)
+@websocket_api.async_response
+async def websocket_dwd_category_status(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read-only DWD state for authenticated WeatherRouter consumers.
+
+    This is additive, not a Consumer V1/V2 contract mutation. Never emits
+    user location, raw URLs, exception bodies or unapproved source results.
+    """
+    settings = _routing_settings(hass)
+    entry = _weather_router_entry(hass)
+    runtime = getattr(entry, "runtime_data", None)
+    observations = getattr(runtime, "dwd_product_health", {})
+    # DWD snapshots stay inside the current HA runtime; only safe category
+    # summaries (no payloads or personal coordinates) are shared with clients.
+    buffer = getattr(runtime, "dwd_product_buffer", None)
+    metadata = buffer.metadata() if buffer is not None else {"entries": {}}
+    source = hass.data.get(DOMAIN, {}).get("dwd_point_sources")
+    if source is not None:
+        observations = dict(observations)
+        metadata = {"entries":dict(metadata.get("entries",{}))}
+        for product in ("station_observations","point_forecast","road_surface_observation"):
+            _state, observations[product], metadata["entries"][product] = source.source_view(product)
+    pool = hass.data.get(DOMAIN, {}).get("storage_pool")
+    if pool is not None:
+        from .storage_cap_query import CONSUMER_MAX_AGE, cache_evidence
+        observations = dict(observations)
+        metadata = {"entries": dict(metadata.get("entries", {}))}
+        for product, key, maximum, run_age in (
+            ("official_warnings", "dwd/official_warnings", CONSUMER_MAX_AGE, None),
+            ("road_condition_forecast", "dwd/road_weather_forecast", 5400, 21600),
+            ("road_temperature_forecast", "dwd/road_weather_forecast", 5400, 21600),
+        ):
+            cached = cache_evidence(pool, key, max_age=maximum, model_age=run_age)
+            metadata["entries"][product] = cached
+            source_state = pool.source_health.get(key)
+            if source_state and source_state.get("status") in ("ready", "stale", "source_error", "temporarily_unavailable"):
+                observations[product] = dict(status=source_state["status"],
+                    reason=source_state.get("reason", "none"), observed_at=cached.get("last_attempt_at"),
+                    age_seconds=cached.get("age_seconds"))
+    # Cached data age is forwarded separately; source errors must not be masked.
+    # The existing CAP source is known; new product readiness must have
+    # explicit adapter evidence. No background fetch occurs on this endpoint.
+    from .dwd_core.preferences import PRODUCT_BY_ID
+    observed_ids = (frozenset(observations) & frozenset(PRODUCT_BY_ID)
+                    if isinstance(observations, dict) else frozenset())
+    connection.send_result(msg["id"], category_health(
+        settings.get("dwd_product_preferences"), observations,
+        router_enabled=settings["router_enabled"],
+        provider_enabled=("dwd" in settings["enabled_providers"]
+                          and "weather" in settings["enabled_domains"]),
+        network_allowed=True,  # Reporting only; actual fetches retain their host gates.
+        implemented=frozenset({"official_warnings", "road_condition_forecast", "road_temperature_forecast", "station_observations", "point_forecast", "road_surface_observation"}) | observed_ids,
+        cache_metadata=metadata.get("entries", {}),
+    ))
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "weather_router/routing_settings_update",
         vol.Optional("router_enabled"): bool,
-        vol.Optional("gbif_domain_consent"): bool,
         vol.Optional("enabled_domains"): [str],
         vol.Optional("enabled_providers"): [str],
+        vol.Optional("dwd_product_preferences"): {str: bool},
     }
 )
 @websocket_api.async_response
@@ -408,11 +479,22 @@ async def websocket_routing_settings_update(
         )
         return
 
+    if "dwd_product_preferences" in msg:
+        try:
+            update_selections(
+                settings.get("dwd_product_preferences"),
+                msg["dwd_product_preferences"],
+            )
+        except ValueError:
+            connection.send_error(msg["id"], "invalid_dwd_product_preferences",
+                                  "Unknown product or invalid selection")
+            return
+
     setter(
+        dwd_product_preferences=msg.get("dwd_product_preferences"),
         router_enabled=msg.get("router_enabled"),
-        **({"gbif_domain_consent": msg["gbif_domain_consent"]} if "gbif_domain_consent" in msg else {}),
-        enabled_domains=enabled_domains,
-        enabled_providers=enabled_providers,
+        enabled_domains=enabled_domains if "enabled_domains" in msg else None,
+        enabled_providers=enabled_providers if "enabled_providers" in msg else None,
     )
     providers = await _async_provider_catalog(hass)
     connection.send_result(
@@ -2142,6 +2224,7 @@ async def websocket_log_git_export(hass: HomeAssistant, connection: websocket_ap
             ROUTING_DIAGNOSTIC_SCHEMA,
             "weather_router.api_monitor.v1",
             "weather_router.diagnostic_center.v1",
+            "weather_router.storage_diagnostics.v1",
             "weather_router.opera.diagnostic_export.v1",
             "weather_router.opera.test68_d.historical.v1",
             "weather_router.manual_test.v1",
@@ -2149,6 +2232,30 @@ async def websocket_log_git_export(hass: HomeAssistant, connection: websocket_ap
             "weather_router.manual_test.combined.v1",
             "weather_router.manual_test.special.v1",
         }
+        if schema == "weather_router.storage_diagnostics.v1":
+            pool = hass.data.get(DOMAIN, {}).get("storage_pool")
+            if pool is None:
+                raise WeatherRouterLogExportError("storage unavailable")
+            # Never trust a browser-supplied storage export (raw originals,
+            # locations or arbitrary strings). Rebuild server-side facts only.
+            snapshot = await hass.async_add_executor_job(pool.snapshot)
+            snapshot["schema"] = schema
+            # 1.0.5.4: architecture, backup/migration state, providers and build
+            # identity, all rebuilt server-side (no browser-supplied values).
+            from .storage_runtime import location_view
+            from .storage_info import provider_view
+            from .build_identity import build_identity as _build_identity  # cached at load
+            config_dir = getattr(getattr(hass, "config", None), "config_dir", None)
+            snapshot["storage_location"] = (await hass.async_add_executor_job(
+                location_view, config_dir,
+                hass.data.get(DOMAIN, {}).get("storage_location"),
+                hass.data.get(DOMAIN, {}).get("storage_backup")) if config_dir else None)
+            snapshot["storage_architecture"] = "weather_data_outside_ha_backup.v1"
+            snapshot["providers"] = provider_view(snapshot["products"])
+            identity = _build_identity()
+            snapshot["build_identity"] = identity
+            snapshot["build"] = identity["channel"]
+            snapshot["startup"] = hass.data.get(DOMAIN, {}).get("startup_recovery", {})
         if schema not in supported_schemas:
             raise WeatherRouterLogExportError("unsupported WeatherRouter diagnostic schema")
 
@@ -2274,7 +2381,7 @@ async def websocket_log_git_export(hass: HomeAssistant, connection: websocket_ap
 
         # Server-authoritative opt-in OPERA diagnostic section. Do not trust
         # client-composed ring values or raw network / filesystem metadata.
-        from .const import DOMAIN, DEV_BUILD_VERSION, DEV_LOADER_REV
+        from .const import DEV_BUILD_VERSION, DEV_LOADER_REV
         ring_area = hass.data.get(DOMAIN, {}).get("opera_ring_buffer", {})
         store = ring_area.get("store") if isinstance(ring_area, dict) else None
         ring_export = {
@@ -2718,6 +2825,7 @@ def async_register(hass: HomeAssistant) -> None:
     """Register WeatherRouter WebSocket commands."""
     websocket_api.async_register_command(hass, websocket_routing_settings)
     websocket_api.async_register_command(hass, websocket_routing_settings_update)
+    websocket_api.async_register_command(hass, websocket_dwd_category_status)
     websocket_api.async_register_command(hass, websocket_consumer_profiles)
     websocket_api.async_register_command(hass, websocket_consumer_profile_upsert)
     websocket_api.async_register_command(hass, websocket_consumer_profile_delete)

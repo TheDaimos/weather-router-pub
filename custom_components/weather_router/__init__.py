@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from math import isfinite
 from functools import partial
 from pathlib import Path
@@ -14,10 +15,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE
 from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.exceptions import ConfigEntryError, ServiceValidationError
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
-    CONF_GBIF_DOMAIN_CONSENT,
     CONF_ENABLED_DOMAINS,
     CONF_ENABLED_PROVIDERS,
     CONF_CONSUMER_PROFILES,
@@ -38,6 +39,9 @@ from .consumer_temperature_field_api import async_register as async_register_con
 from .consumer_synoptic_api import async_register as async_register_consumer_synoptic_api
 from .consumer_api_monitor_ws import async_register as async_register_monitor_api, async_unload as async_unload_monitor
 from .consumer_profiles import validate_consumer_profiles
+from .dwd_core.preferences import SELECTION_KEY, normalize_selections, update_selections
+from .dwd_core.product_buffer import DwdProductBuffer
+from .dwd_core.refresh_coordinator import DwdRefreshCoordinator
 from .consumer_event_time_policy import _declared_policies
 from .extensions import async_notify_routing_changed, async_setup_extensions, async_unload_extensions
 from .websocket_api import async_register as async_register_websocket_api
@@ -46,11 +50,14 @@ from .opera_ha_core_runtime_ws import async_register as async_register_opera_cor
 
 LAB_URL_PATH = "weather-router-lab"
 LAB_STATIC_URL = "/weather_router_static"
-LAB_FRONTEND_REV = "2026-12-15-wr-v1.0.4-final-loader336"
+LAB_FRONTEND_REV = "2026-12-26-wr-v1.0.7-final-loader360"
 
 
 def _validate_options(options: dict[str, Any]) -> None:
     """Validate the complete current WeatherRouter options model."""
+    maximum = options.get("weather_router_disk_cache_max_mib", 256)
+    if type(maximum) is not int or not 256 <= maximum <= 2048:
+        raise ValueError("invalid storage maximum")
     reference = options[CONF_REFERENCE_LOCATION]
     if (
         not isinstance(reference, str)
@@ -59,8 +66,6 @@ def _validate_options(options: dict[str, Any]) -> None:
     ):
         raise ValueError(f"Invalid reference_location: {reference!r}")
 
-    if not isinstance(options.get(CONF_GBIF_DOMAIN_CONSENT, False), bool):
-        raise ValueError("gbif_domain_consent must be boolean")
 
     if not isinstance(options[CONF_ROUTER_ENABLED], bool):
         raise ValueError("router_enabled must be boolean")
@@ -120,6 +125,21 @@ class WeatherRouterRuntimeData:
 
     hass: HomeAssistant
     entry: ConfigEntry[WeatherRouterRuntimeData]
+    # Per-instance bounded DWD snapshot buffer. No implicit fetching, no
+    # filesystem writes and no state shared with OPERA's original-file ring.
+    dwd_product_buffer: DwdProductBuffer = field(default_factory=DwdProductBuffer)
+    dwd_product_health: dict[str, dict[str, Any]] = field(default_factory=dict)
+    dwd_refresher: DwdRefreshCoordinator | None = None
+    dwd_cap_disk_task: Any = None
+    dwd_swsmos_disk_task: Any = None
+
+    def dwd_refresh_coordinator(self) -> DwdRefreshCoordinator:
+        """Host-owned single-flight refresher, created only when explicitly used."""
+        if self.dwd_refresher is None:
+            self.dwd_refresher = DwdRefreshCoordinator(
+                self.dwd_product_buffer, self.dwd_product_health
+            )
+        return self.dwd_refresher
 
     def get(self, key: str) -> Any:
         """Return a setting from Config Entry options."""
@@ -154,10 +174,10 @@ class WeatherRouterRuntimeData:
     def routing_settings(self) -> dict[str, Any]:
         """Return the persistent router eligibility settings."""
         return {
-            "gbif_domain_consent": self.entry.options.get(CONF_GBIF_DOMAIN_CONSENT) is True,
             "router_enabled": bool(self.get(CONF_ROUTER_ENABLED)),
             "enabled_domains": tuple(self.get(CONF_ENABLED_DOMAINS)),
             "enabled_providers": tuple(self.get(CONF_ENABLED_PROVIDERS)),
+            "dwd_product_preferences": normalize_selections(self.entry.options.get(SELECTION_KEY)),
         }
 
     @callback
@@ -165,14 +185,16 @@ class WeatherRouterRuntimeData:
         self,
         *,
         router_enabled: bool | None = None,
-        gbif_domain_consent: bool | None = None,
         enabled_domains: list[str] | tuple[str, ...] | None = None,
         enabled_providers: list[str] | tuple[str, ...] | None = None,
+        dwd_product_preferences: dict[str, bool] | None = None,
     ) -> None:
-        """Persist one complete routing eligibility update atomically."""
+        """Persist routing and optional DWD preferences atomically."""
         options = dict(self.entry.options)
-        if gbif_domain_consent is not None:
-            options[CONF_GBIF_DOMAIN_CONSENT] = gbif_domain_consent
+        if dwd_product_preferences is not None:
+            options[SELECTION_KEY] = update_selections(
+                options.get(SELECTION_KEY), dwd_product_preferences
+            )
         if router_enabled is not None:
             options[CONF_ROUTER_ENABLED] = router_enabled
         if enabled_domains is not None:
@@ -184,9 +206,14 @@ class WeatherRouterRuntimeData:
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
         self.hass.config_entries.async_update_entry(self.entry, options=options)
-        self.hass.async_create_task(
-            async_notify_routing_changed(self.hass, self.entry, options)
-        )
+        # A DWD product checkbox only changes its own stored preference.
+        # Avoid needless global routing invalidation and unrelated cache work.
+        if any(value is not None for value in (
+            router_enabled, enabled_domains, enabled_providers
+        )):
+            self.hass.async_create_task(
+                async_notify_routing_changed(self.hass, self.entry, options)
+            )
 
     def reference_context(self) -> ReferenceContext:
         """Resolve the configured default location without inventing coordinates."""
@@ -249,6 +276,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         # A cleanup error must not prevent native-free V1/V2 from loading.
         pass
     async_register_websocket_api(hass)
+    from .storage_ws import async_register as register_storage
+    register_storage(hass)
     async_register_consumer_api(hass)
     async_register_consumer_mosaic_api(hass)
     async_register_consumer_wind_field_api(hass)
@@ -327,8 +356,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: WeatherRouterConfigEntry) -> bool:
     """Set up WeatherRouter from a Config Entry."""
+    from .startup_recovery import utc_now, measure_initial
+    from .const import DEV_BUILD_VERSION, DEV_LOADER_REV
+    from time import monotonic
+    startup = {"version": DEV_BUILD_VERSION, "loader": DEV_LOADER_REV,
+               "started_at": utc_now(), "products": {},
+               "refresh_started": 0, "refresh_skipped_fresh_cache": 0}
+    hass.data.setdefault(DOMAIN, {})["startup_recovery"] = startup
+    from .gbif_consent import migrate_legacy_consent
     try:
-        options = _options_with_defaults(dict(entry.options))
+        options = _options_with_defaults(migrate_legacy_consent(dict(entry.options)))
     except (KeyError, TypeError, ValueError) as err:
         raise ConfigEntryError(f"Invalid WeatherRouter options: {err}") from err
 
@@ -364,15 +401,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeatherRouterConfigEntry
     else:
         frontend.async_remove_panel(hass, LAB_URL_PATH, warn_if_unknown=False)
     # Opt-in store foundation: executor-only filesystem initialization, no S3 polling.
-    from .opera_ring_buffer import OperaRingBuffer
-    ring_root = Path(hass.config.path(".storage", "weather_router_opera_ring"))
+    from .storage_runtime import setup_storage
     try:
-        ring = await hass.async_add_executor_job(OperaRingBuffer, ring_root)
-        recovery = await hass.async_add_executor_job(ring.recover)
+        storage_started = monotonic()
+        ring, recovery = await setup_storage(hass, entry)
+        pool = hass.data[DOMAIN].get("storage_pool")
+        if pool is not None:
+            startup["storage_ready_at"] = utc_now()
+            startup["storage_init_ms"] = round((monotonic()-storage_started)*1000, 1)
+            products = ("official_warnings", "road_weather_forecast", "station_observations",
+                        "point_forecast", "road_surface_observation", "station_catalogues")
+            restored = {}
+            for product in products:
+                rows = pool.generations("dwd/"+product)
+                if rows:
+                    restored[product] = len({row["metadata"].get("record_key", product) for row in rows})
+            startup["restored_products"] = len(restored)
+            startup["restored_groups"] = sum(restored.values())
     except (OSError, ValueError):
-        # A failed optional store must not take Consumer V1/V2 offline.
-        ring = None
-        recovery = None
+        import logging
+        logging.getLogger(__name__).exception(
+            "WeatherRouter storage pool setup failed; legacy OPERA store remains active")
+        # A failed shared store must not disable the previously independent
+        # OPERA data path. The old bounded store remains available until repair;
+        # it is explicitly outside an unavailable global pool, never hidden usage.
+        from .storage_runtime import legacy_opera_fallback
+        try:
+            ring, recovery = await hass.async_add_executor_job(
+                legacy_opera_fallback, hass.config.config_dir,
+                hass.data.get(DOMAIN, {}).get('storage_location'))
+        except (OSError, ValueError):
+            ring = None
+            recovery = None
     hass.data.setdefault(DOMAIN, {})["opera_ring_buffer"] = {
         "store": ring, "recovery": recovery, "monitor_enabled": (ring is not None and options.get("opera_ring_monitor_enabled", True) is True),
         "poll_interval_seconds": (options.get("opera_ring_poll_seconds") if type(options.get("opera_ring_poll_seconds")) is int and options.get("opera_ring_poll_seconds") in (15, 20, 30, 60) else 30),
@@ -412,6 +472,58 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeatherRouterConfigEntry
                 ring_state["last_rate_stage"] = {
                     "status": "rate_stage_failed", "scientific_status": "UNVERIFIED"}
 
+    # Start optional source refresh after HA is running. Local reads do not
+    # wait for these tasks or for the first periodic tick.
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from .dwd_cap_background import async_refresh_cap_snapshot, cap_authorized
+    from .storage_swsmos import async_refresh_swsmos, swsmos_authorized
+
+    @callback
+    def _dwd_cap_background_tick(now: datetime) -> None:
+        if not hass.is_running:
+            return
+        if cap_authorized(dict(entry.options)):
+            hass.async_create_background_task(async_refresh_cap_snapshot(hass, entry), "WeatherRouter CAP refresh")
+        if swsmos_authorized(dict(entry.options)):
+            hass.async_create_background_task(async_refresh_swsmos(hass, entry), "WeatherRouter SWSMOS refresh")
+        source = hass.data.get(DOMAIN, {}).get("dwd_point_sources")
+        if source is not None and not source.closed:
+            source.spawn(("refresh", "active"), source.refresh_active())
+
+    @callback
+    def _dwd_startup_refresh(_event=None) -> None:
+        if "initial_refresh_started_at" in startup:
+            return
+        startup["ha_running_at"] = utc_now()
+        startup["initial_refresh_started_at"] = startup["ha_running_at"]
+        from .storage_cap_query import cache_evidence
+        pool = hass.data[DOMAIN].get("storage_pool")
+        for product, allowed, refresh in (
+            ("official_warnings", cap_authorized, async_refresh_cap_snapshot),
+            ("road_weather_forecast", swsmos_authorized, async_refresh_swsmos),
+        ):
+            if allowed(dict(entry.options)):
+                if pool is not None:
+                    freshness = (300, None) if product == "official_warnings" else (3600, 21600)
+                    if cache_evidence(pool, "dwd/"+product, max_age=freshness[0], model_age=freshness[1]).get("fresh"):
+                        startup["refresh_skipped_fresh_cache"] += 1
+                        startup["products"].setdefault(product, {})["initial_refresh_status"] = "cache_hit"
+                        continue
+                startup["refresh_started"] += 1
+                hass.async_create_background_task(measure_initial(startup, product, refresh(hass, entry)),
+                                                  "WeatherRouter initial " + product)
+
+    if hass.is_running:
+        _dwd_startup_refresh()
+    else:
+        entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _dwd_startup_refresh))
+
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass, _dwd_cap_background_tick, timedelta(minutes=5),
+            name="WeatherRouter DWD CAP snapshot",
+        )
+    )
     d2_record(hass, category="runtime", outcome="success", details={"ready": True})
     return True
 
@@ -420,6 +532,35 @@ async def async_unload_entry(hass: HomeAssistant, entry: WeatherRouterConfigEntr
     """Unload WeatherRouter cleanly, including its development Lab panel."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        import asyncio
+        areas = hass.data.get(DOMAIN, {}).pop("dwd_warning_areas", {})
+        area_task = areas.get("task")
+        if area_task is not None and not area_task.done():
+            area_task.cancel()
+            await asyncio.gather(area_task, return_exceptions=True)
+        location_task = areas.get("location_task")
+        if location_task is not None and not location_task.done():
+            location_task.cancel()
+            await asyncio.gather(location_task, return_exceptions=True)
+        runtime = getattr(entry, "runtime_data", None)
+        road_task = getattr(runtime, "dwd_swsmos_disk_task", None)
+        if road_task is not None and not road_task.done():
+            road_task.cancel()
+            import asyncio
+            await asyncio.gather(road_task, return_exceptions=True)
+        cap_task = getattr(runtime, "dwd_cap_disk_task", None)
+        if cap_task is not None and not cap_task.done():
+            cap_task.cancel()
+            import asyncio
+            await asyncio.gather(cap_task, return_exceptions=True)
+        refresher = getattr(runtime, "dwd_refresher", None)
+        if refresher is not None:
+            await refresher.stop()
+        dwd_buffer = getattr(runtime, "dwd_product_buffer", None)
+        if dwd_buffer is not None:
+            # Close prevents executor jobs that outlive cancellation from
+            # repopulating a buffer belonging to an unloaded Config Entry.
+            dwd_buffer.close()
         nasa_job = hass.data.get(DOMAIN, {}).pop("nasa_metadata_preparation", None)
         if nasa_job is not None:
             nasa_job.close()
@@ -430,10 +571,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: WeatherRouterConfigEntr
         stage = hass.data.get(DOMAIN, {}).get("opera_rate_delivery", {})
         if stage:
             stage["enabled"] = False
-            stage["delivery"].reset()
+            await hass.async_add_executor_job(stage["delivery"].reset)
             from .diagnostic_center import record as d2_record
             d2_record(hass, category="raster", outcome="unloaded", details={"frame_count": 0})
         hass.data.get(DOMAIN, {}).pop("opera_ring_buffer", None)
+        source = hass.data.get(DOMAIN, {}).pop("dwd_point_sources", None)
+        if source is not None:
+            await source.close()
+        pool = hass.data.get(DOMAIN, {}).pop("storage_pool", None)
+        if pool is not None:
+            await hass.async_add_executor_job(pool.close)
         await async_unload_extensions(hass, entry)
         async_unload_monitor(hass)
         frontend.async_remove_panel(hass, LAB_URL_PATH, warn_if_unknown=False)

@@ -177,6 +177,8 @@ def provider_time_contracts() -> dict[str, Any]:
     payload = json.loads(path.read_text(encoding="utf-8"))
     if payload.get("schema") != "weather_router.provider_time_contracts.v1":
         raise ValueError("invalid_provider_time_contract_schema")
+    from .dwd_point_catalog import merge_time_contracts
+    payload = merge_time_contracts(payload)
     providers = payload.get("providers")
     if not isinstance(providers, dict):
         raise ValueError("invalid_provider_time_contract_providers")

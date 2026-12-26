@@ -470,6 +470,11 @@ def _parse_dwd_cap_alert(root: ET.Element) -> dict[str, Any] | None:
     event_id = f"dwd:{identifier}"
 
     parameters = _cap_parameters(info)
+    codes = {_child_text(p, "valueName"): _child_text(p, "value") for p in _children(info, "eventCode")}
+    # Official CAP-DWD 2.1.14 §3.5 colour codes, not a severity-derived invention.
+    official_levels = {"255 235 59": 1, "251 140 0": 2, "229 57 53": 3, "136 14 79": 4}
+    area_color = " ".join((codes.get("AREA_COLOR") or "").split())
+    level = official_levels.get(area_color) if codes.get("PROFILE_VERSION") == "2.1.14" else None
     if warncell_ids:
         parameters["warncell_ids"] = warncell_ids
     parameters["cap_sender"] = _child_text(root, "sender")
@@ -494,6 +499,12 @@ def _parse_dwd_cap_alert(root: ET.Element) -> dict[str, Any] | None:
         "event": event_name,
         "headline": headline,
         "severity": normalize_severity(_child_text(info, "severity")),
+        "official_warning_level": level,
+        "official_level_basis": "CAP-DWD-2.1.14/AREA_COLOR" if level is not None else None,
+        "official_area_color": area_color or None,
+        "official_event_codes": codes,
+        "geometry_attribution": codes.get("LICENSE"),
+        "references": _child_text(root, "references"),
         "urgency": _child_text(info, "urgency"),
         "certainty": _child_text(info, "certainty"),
         "status": status.casefold() or None,
@@ -1490,8 +1501,13 @@ class DwdProvider:
 
     def capabilities(self) -> tuple[CapabilityInfo, ...]:
         """Return WeatherRouter map capabilities backed by official DWD WMS layers."""
-        return _CAPABILITIES
+        from ..dwd_point_catalog import capabilities
+        return _CAPABILITIES + capabilities()
 
+
+    async def async_fetch_point(self, hass, latitude, longitude, capability_ids):
+        from ..dwd_point_catalog import fetch_point
+        return await fetch_point(hass, latitude, longitude, capability_ids)
 
     def synoptic_isobars_info(self) -> dict[str, Any]:
         """Global native ICON or regional ICON-EU PMSL; bounded worker."""
@@ -1647,6 +1663,18 @@ class DwdProvider:
         capability_ids = tuple(spec.capability_id for spec in _LAYER_SPECS)
         return (
             NetworkTargetInfo(
+                purpose="dwd_station_originals",scheme="https",host="opendata.dwd.de",port=443,
+                target_type="api",required=True,
+                capabilities=tuple(c.id for c in self.capabilities() if c.id.startswith(("cdc_","mosmix_","gma_"))),
+                note="Amtliche CDC-Stations-ZIP, einzelne MOSMIX-L-KMZ und regionale SWIS-BUFR-Beobachtungen; keine Anfragekoordinaten in der URL.",
+            ),
+            NetworkTargetInfo(
+                purpose="mosmix_station_catalogue",scheme="https",host="www.dwd.de",port=443,
+                target_type="api",required=True,
+                capabilities=tuple(c.id for c in self.capabilities() if c.id.startswith("mosmix_")),
+                note="Offizieller MOSMIX-Stationskatalog; tägliche Prüfung im globalen Speicherpool.",
+            ),
+            NetworkTargetInfo(
                 purpose="wms_weather_layers",
                 scheme="https",
                 host="maps.dwd.de",
@@ -1693,6 +1721,12 @@ class DwdProvider:
         capability_id: str | None = None,
     ) -> dict[str, Any]:
         """Return a one-shot, secret-free DWD WMS diagnostic snapshot."""
+        from ..dwd_point_catalog import SPECS, source_product
+        if capability_id in SPECS:
+            service = hass.data.get("weather_router",{}).get("dwd_point_sources")
+            product = source_product(*SPECS[capability_id][:2])
+            state = service.source_view(product)[0] if service else {"status":"temporarily_unavailable","reason":"storage_unavailable"}
+            return {"ok":state["status"] == "ready","stage":"station_source","provider":"dwd", "capability":capability_id,"product":product,"source_status":state}
         if capability_id is not None and capability_id not in _CAPABILITY_MAP:
             return {
                 "ok": False,
@@ -2257,32 +2291,119 @@ class DwdProvider:
         if capability_id != "official_weather_warnings":
             raise ValueError(f"Unsupported DWD hazard capability: {capability_id}")
 
-        from ..diagnostic_center import observed_clientsession
-        session = observed_clientsession(hass, "dwd", async_get_clientsession(hass))
-        async with session.get(
-            _DWD_CAP_WARNINGS_URL,
-            headers={
-                "Accept": "application/zip,application/octet-stream,*/*",
-                "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)",
-            },
-            timeout=_REQUEST_TIMEOUT_SECONDS,
-        ) as response:
-            response.raise_for_status()
-            raw_payload = await response.read()
+        # Storage-enabled hosts share one authorized nationwide original. A
+        # location/profile request never creates an independent DWD download.
+        pool = getattr(hass, "data", {}).get("weather_router", {}).get("storage_pool")
+        if pool is not None:
+            from ..dwd_cap_background import async_refresh_cap_snapshot, cap_authorized
+            from ..storage_cap_query import read_query
+            from functools import partial
+            entries = hass.config_entries.async_entries("weather_router")
+            if not entries or not cap_authorized(dict(entries[0].options)):
+                raise ValueError("dwd_cap_disabled")
+            from ..storage_pool import StorageError
+            from .. import dwd_warning_areas
+            state = hass.data["weather_router"].setdefault("dwd_warning_areas", {"areas": {}, "attempt": -60.0})
+            if not state.get("recovered"):
+                await hass.async_add_executor_job(dwd_warning_areas.recover, pool, state)
+            now = monotonic()
+            areas = {key: geometry for key, (at, geometry) in state["areas"].items() if now-at < 86400}
+            located = dwd_warning_areas.location_coverage(state, latitude, longitude, now)
+            location_coverage = None
+            if located is not None:
+                checked = datetime.now(timezone.utc).timestamp()-(now-located[1])
+                location_coverage = {"checked_at": datetime.fromtimestamp(checked, timezone.utc).isoformat(),
+                                     "warncell_id": located[0]}
+            semaphore=hass.data['weather_router'].setdefault('cap_query_semaphore',asyncio.Semaphore(2))
+            async with semaphore:
+                read = partial(read_query,pool,latitude=latitude,longitude=longitude,bbox=bbox,limit=limit,
+                               warning_areas=areas if latitude is not None or bbox is not None else None,
+                               location_coverage=location_coverage)
+                try:
+                    parsed = await hass.async_add_executor_job(read)
+                except StorageError:
+                    refresh = await async_refresh_cap_snapshot(hass, entries[0])
+                    if refresh.get("status") not in ("ready", "unchanged", "cache_hit"):
+                        raise ValueError("dwd_cap_temporarily_unavailable")
+                    parsed = await hass.async_add_executor_job(read)
+            if not cap_authorized(dict(entries[0].options)):
+                raise ValueError("dwd_cap_disabled")
+            ids = parsed.pop("_unresolved_municipalities", [])
+            # WR-DWD-005: single-flight, throttled location lookup, independent of
+            # active warnings; once per cell and day, never per consumer refresh.
+            location_task = state.get("location_task")
+            if (dwd_warning_areas.location_due(state, latitude, longitude, now) and hass.is_running
+                    and now-state.get("location_attempt", -600.0) >= 600
+                    and (location_task is None or location_task.done())):
+                state["location_attempt"] = now
+                state["location_task"] = hass.async_create_background_task(dwd_warning_areas.refresh_location(
+                    hass, state, latitude, longitude, lambda: cap_authorized(dict(entries[0].options))),
+                    "WeatherRouter DWD warning area of location")
+            task = state.get("task")
+            if ids and hass.is_running and now-state["attempt"] >= 60 and (task is None or task.done()):
+                state["attempt"] = now
+                state["task"] = hass.async_create_background_task(dwd_warning_areas.refresh(
+                    hass, state, ids, lambda: cap_authorized(dict(entries[0].options))),
+                    "WeatherRouter DWD warning boundaries")
+            from ..startup_recovery import mark_consumer_ready
+            mark_consumer_ready(hass, "official_warnings")
+        else:
+            from ..diagnostic_center import observed_clientsession
+            session = observed_clientsession(hass, "dwd", async_get_clientsession(hass))
+            async with session.get(
+                _DWD_CAP_WARNINGS_URL,
+                headers={
+                    "Accept": "application/zip,application/octet-stream,*/*",
+                    "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)",
+                },
+                timeout=_REQUEST_TIMEOUT_SECONDS,
+            ) as response:
+                response.raise_for_status()
+                raw_payload = await response.read()
 
-        parsed = await hass.async_add_executor_job(_parse_dwd_cap_zip, raw_payload)
+            parsed = await hass.async_add_executor_job(_parse_dwd_cap_zip, raw_payload)
         raw_events = [
             item for item in parsed.get("events", [])
             if isinstance(item, dict)
         ]
-        filtered_events, spatial_filter = _filter_dwd_cap_events(
-            raw_events,
-            latitude=latitude,
-            longitude=longitude,
-            bbox=bbox,
-        )
+        if 'spatial_filter' in parsed:
+            filtered_events,spatial_filter=raw_events,parsed['spatial_filter']
+        else:
+            filtered_events, spatial_filter = _filter_dwd_cap_events(
+                raw_events,
+                latitude=latitude,
+                longitude=longitude,
+                bbox=bbox,
+            )
         maximum = max(1, min(int(limit), 1000))
         events = filtered_events[:maximum]
+        # This source-local assessment survives aggregation alongside independent
+        # providers. No matching geometry alone can establish a local all-clear.
+        if spatial_filter["mode"] == "global":
+            warning_status = "location_required"
+        elif events:
+            warning_status = "active_warnings"
+        elif spatial_filter.get("unresolved_potentially_relevant_count", spatial_filter["excluded_missing_geometry"]):
+            warning_status = "partial_geography"
+        elif (spatial_filter["authority_coverage_status"] == "municipality_coverage_proven"
+              and (pool is None or pool.source_health.get("dwd/official_warnings", {}).get("status")
+                   in ("ready", "unchanged", "cache_hit"))):
+            # WR-DWD-005: all-clear only with proven coverage and a healthy CAP source.
+            warning_status = "no_active_warnings"
+        else:
+            warning_status = "coverage_unconfirmed"
+        spatial_filter = {**spatial_filter, "official_warning_status": warning_status}
+        if pool is not None:
+            source_state = pool.source_health.get("dwd/official_warnings", {})
+            spatial_filter["source_status"] = source_state.get("status", "not_checked")
+            spatial_filter["source_reason"] = source_state.get("reason", "never_checked")
+            spatial_filter["source_fresh"] = True  # read_query rejects checks older than 300 s
+            spatial_filter["integrity_status"] = "validated_original"
+            spatial_filter["last_success_at"] = source_state.get("success_at")
+        spatial_filter["local_evaluation_complete"] = (
+            spatial_filter.get("evaluation_complete", False)
+            and spatial_filter["authority_coverage_status"] in ("event_match_proven", "municipality_coverage_proven")
+            and spatial_filter.get("source_status") in ("ready", "unchanged", "cache_hit"))
 
         return {
             "provider": self.id,
@@ -2296,7 +2417,8 @@ class DwdProvider:
                 "context_match"
                 if (
                     spatial_filter["mode"] in {"point", "bbox"}
-                    and spatial_filter["matched_event_count"] > 0
+                    and (spatial_filter["matched_event_count"] > 0
+                         or spatial_filter["authority_coverage_status"] == "municipality_coverage_proven")
                 )
                 else "unknown"
                 if spatial_filter["mode"] in {"point", "bbox"}
@@ -2304,7 +2426,7 @@ class DwdProvider:
             ),
             "events": events,
             "event_count": len(events),
-            "unfiltered_event_count": len(raw_events),
+            "unfiltered_event_count": parsed.get('unfiltered_event_count',len(raw_events)),
             "attribution": "Deutscher Wetterdienst (DWD)",
             "geometry_status": (
                 "cap_polygon"

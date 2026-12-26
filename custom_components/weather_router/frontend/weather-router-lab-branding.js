@@ -1,5 +1,8 @@
 const Lab = customElements.get("weather-router-lab");
-const buildVersion = Lab?.buildVersion || "0.10.25";
+// Channel/version come only from the Lab build identity; no hard-coded channel here.
+const buildVersion = Lab?.buildVersion || "unbekannt";
+const buildChannel = Lab?.buildChannel || "UNBEKANNT";
+const lastPublishedFinal = Lab?.lastPublishedFinal || null;
 
 if (Lab && !Lab.prototype.__weatherRouterBrandingPatched) {
   const originalRenderShell = Lab.prototype._renderShell;
@@ -113,7 +116,7 @@ if (Lab && !Lab.prototype.__weatherRouterBrandingPatched) {
     hero.id = "weather-router-brand-hero";
     hero.className = "wr-brand-hero";
     hero.innerHTML = `
-      <div class="wr-brand-build">WR ${buildVersion} · FINAL</div>
+      <div class="wr-brand-build">WR ${buildVersion} · ${buildChannel}</div>
       <div class="wr-brand-content">
         <img
           class="wr-brand-logo"
@@ -124,9 +127,9 @@ if (Lab && !Lab.prototype.__weatherRouterBrandingPatched) {
         <h1 class="wr-brand-title">WeatherRouter Lab</h1>
         <div class="wr-brand-subtitle">Interner Router-/Provider-Prüfstand · Wetterdaten nach Fähigkeit statt nach einem einzigen Anbieter.</div>
         <div class="wr-brand-meta">
-          <span class="wr-brand-pill">WR ${buildVersion} · FINAL</span>
+          <span class="wr-brand-pill">WR ${buildVersion} · ${buildChannel}</span>
           <span class="wr-brand-pill">Consumer V1 / V2</span>
-          <span class="wr-brand-pill">FINAL 1.0.3</span>
+          ${lastPublishedFinal ? `<span class="wr-brand-pill" title="Letzter veröffentlichter FINAL-Stand">FINAL ${lastPublishedFinal}</span>` : ""}
         </div>
         <a class="wr-brand-help" href="/weather_router_static/weather-router-overview.html" target="_blank" rel="noopener noreferrer">WeatherRouter · Projekt & Hilfe</a>
       </div>

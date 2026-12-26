@@ -204,7 +204,7 @@ class NoaaGoesGlmProvider:
                 },
                 headers={
                     "Accept": "application/xml,text/xml",
-                    "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)",
+                    "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)",
                 },
                 timeout=20,
             ) as response:

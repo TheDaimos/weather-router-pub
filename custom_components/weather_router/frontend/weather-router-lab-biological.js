@@ -114,7 +114,7 @@ if (!proto.__weatherRouterBiologicalSearchEnhanced) {
     if (gbif?.eligible === false) {
       if (status) {
         status.className = "bio-search-status error";
-        status.textContent = "GBIF ist aktuell nicht freigegeben. Aktiviere zuerst den Fachbereich und den Provider in der Router-Steuerung.";
+        status.textContent = "GBIF ist derzeit nicht aktiv. Aktiviere in der Router-Steuerung WeatherRouter, den Fachbereich und den Provider GBIF.";
       }
       return;
     }
@@ -156,7 +156,7 @@ if (!proto.__weatherRouterBiologicalSearchEnhanced) {
       const state = {
         key,
         provider: "gbif_biodiversity",
-        providerName: "GBIF · Biologische Vorkommen",
+        providerName: "GBIF · Artenvielfalt & Wildtiere",
         capability: `dynamic_${taxonKey}`,
         capabilityName: `GBIF · Freie Suche · ${matched}`,
         coverage: "Global · abhängig von veröffentlichten GBIF-Nachweisen",

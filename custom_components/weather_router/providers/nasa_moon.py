@@ -19,7 +19,7 @@ _CAPABILITIES_URL = (
     "https://trek.nasa.gov/tiles/Moon/EQ/"
     f"{_LAYER_ID}/1.0.0/WMTSCapabilities.xml"
 )
-_USER_AGENT = "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)"
+_USER_AGENT = "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)"
 
 _CAPABILITIES = (
     CapabilityInfo(

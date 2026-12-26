@@ -44,7 +44,10 @@ async def async_get_config_entry_diagnostics(
     public_capabilities = mapping.get("public_capabilities", {})
     enabled_provider_ids = set(routing["enabled_providers"])
 
+    pool = hass.data.get("weather_router", {}).get("storage_pool")
+    storage = await hass.async_add_executor_job(pool.snapshot) if pool is not None else {"health":"unavailable"}
     return {
+        "storage": storage,
         "schema": "weather_router.config_entry_diagnostics.v2",
         "config_entry": {
             "version": entry.version,

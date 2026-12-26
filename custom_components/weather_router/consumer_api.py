@@ -339,19 +339,19 @@ def _runtime_state(hass: HomeAssistant) -> tuple[bool, dict[str, Any]]:
     if runtime is not None and callable(getattr(runtime, "routing_settings", None)):
         raw = runtime.routing_settings()
         return ready, {
-            "gbif_domain_consent": raw.get("gbif_domain_consent") is True,
             "router_enabled": bool(raw["router_enabled"]),
             "enabled_domains": set(raw["enabled_domains"]),
             "enabled_providers": set(raw["enabled_providers"]),
+            "dwd_product_preferences_v1": entry.options.get("dwd_product_preferences_v1"),
             "status": "ready" if ready else "loading",
         }
 
     options = entry.options
     return ready, {
-        "gbif_domain_consent": options.get("gbif_domain_consent") is True,
         "router_enabled": bool(options.get(CONF_ROUTER_ENABLED, True)),
         "enabled_domains": set(options.get(CONF_ENABLED_DOMAINS, ())),
         "enabled_providers": set(options.get(CONF_ENABLED_PROVIDERS, ())),
+        "dwd_product_preferences_v1": options.get("dwd_product_preferences_v1"),
         "status": "ready" if ready else "loading",
     }
 
@@ -364,6 +364,8 @@ def _load_mapping_sync() -> dict[str, Any]:
     # Undeklarierte Zeiten aus solchen Beitraegen bleiben an der zentralen
     # normalize_provider_time-Grenze strikt ungueltig (fail closed).
     from .time_normalization import validate_provider_time_registry_coverage
+    from .dwd_point_catalog import merge_map
+    payload = merge_map(payload)
     validate_provider_time_registry_coverage(payload.get("providers"))
     payload = merge_extension_capability_map(payload)
     if payload.get("schema") != "weather_router.consumer.capability_map.draft.v1":
@@ -969,9 +971,12 @@ def _candidate_enabled(
 
     if provider.id not in state["enabled_providers"]:
         return False, "provider_disabled"
-
-    if provider.id == "gbif_biodiversity" and state.get("gbif_domain_consent") is not True:
-        return False, "provider_disabled"
+    if provider.id == "dwd" and "dwd_product_preferences_v1" in state:
+        from .dwd_point_catalog import product_for_public
+        from .dwd_core.preferences import normalize_selections
+        product = product_for_public(public_id)
+        if product is not None and not normalize_selections(state["dwd_product_preferences_v1"])[product]:
+            return False, "product_disabled"
 
     provider_domains = set(getattr(provider, "router_domains", ("weather",)))
     if domain not in provider_domains:
@@ -2783,6 +2788,14 @@ def _normalize_hazard_feed(
                 or candidate.capability.source_class
             ),
             "severity": raw.get("severity"),
+            "official_warning_level": raw.get("official_warning_level"),
+            "official_level_basis": raw.get("official_level_basis"),
+            "official_area_color": raw.get("official_area_color"),
+            "official_event_codes": raw.get("official_event_codes"),
+            "geometry_attribution": raw.get("geometry_attribution"),
+            "references": raw.get("references"),
+            "relevance_basis": raw.get("relevance_basis"),
+            "sender_name": raw.get("sender_name"),
             "urgency": raw.get("urgency"),
             "certainty": raw.get("certainty"),
             "status": raw.get("status"),
@@ -3534,6 +3547,7 @@ async def websocket_consumer_discovery(
         msg["id"],
         {
             "schema": "weather_router.consumer.discovery.v1",
+            "extensions": {"warning_center": True},
             "contract": {
                 "name": CONSUMER_CONTRACT_NAME,
                 "supported_versions": [CONSUMER_CONTRACT_VERSION],
@@ -4666,3 +4680,9 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_consumer_capabilities)
     websocket_api.async_register_command(hass, websocket_routing_diagnostic_fault_arm)
     websocket_api.async_register_command(hass, websocket_consumer_resolve)
+    from .consumer_station_series import async_register as register_station_series
+    register_station_series(hass)
+    from .consumer_nowcast_api import async_register as register_nowcast
+    register_nowcast(hass)
+    from .warning_center import async_register as register_warning_center
+    register_warning_center(hass)

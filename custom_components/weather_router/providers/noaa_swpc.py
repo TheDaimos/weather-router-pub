@@ -15,7 +15,7 @@ from . import CapabilityInfo, NetworkTargetInfo, ProviderInfo
 
 _BASE = "https://services.swpc.noaa.gov"
 _OVATION_URL = f"{_BASE}/json/ovation_aurora_latest.json"
-_USER_AGENT = "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)"
+_USER_AGENT = "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)"
 _FRAME_LIMIT = 72
 _TIMESTAMP_RE = re.compile(
     r"_s(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})"

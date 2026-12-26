@@ -291,7 +291,7 @@ class GdacsProvider:
             _RSS_URL,
             headers={
                 "Accept": "application/rss+xml,application/xml,text/xml,*/*",
-                "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-dev)",
+                "User-Agent": "WeatherRouter/0.10 (+https://github.com/TheDaimos/weather-router-pub)",
             },
             timeout=25,
         ) as response:

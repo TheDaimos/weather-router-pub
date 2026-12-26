@@ -17,8 +17,10 @@
     "h5py==3.16.0",
     "pyproj==3.8.0",
     "astronomy-engine==2.1.19",
-    "timezonefinder==8.2.0"
+    "timezonefinder==8.2.0",
+    "pybufrkit==0.2.26",
+    "bitstring==4.3.1"
   ],
   "single_config_entry": true,
-  "version": "1.0.4"
+  "version": "1.0.7"
 }

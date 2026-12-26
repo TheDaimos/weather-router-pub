@@ -172,6 +172,20 @@ class NinaFloodProvider(_NinaChannelProvider):
             bbox=bbox,
             limit=limit,
         )
+        # The base map feed ignores point coordinates. Never return national
+        # flood information as a confirmed local warning to point consumers.
+        if latitude is not None and longitude is not None:
+            from .hazard_common import point_in_geometry
+            original = feed.get('events', [])
+            selected = [e for e in original if isinstance(e.get('geometry'),dict)
+                        and point_in_geometry(e['geometry'],longitude,latitude)]
+            missing = sum(not isinstance(e.get('geometry'),dict) for e in original)
+            feed = {**feed,'events':selected,'event_count':len(selected),
+                'coverage_status':'context_match' if selected else 'unknown',
+                'spatial_filter':{'mode':'point','matched_event_count':len(selected),
+                    'input_event_count':len(original),'excluded_missing_geometry':missing,
+                    'proven_outside_count':len(original)-len(selected)-missing,
+                    'event_relevance_evidence':'runtime_event_geometry','complete':missing==0}}
         for event in feed.get("events", []):
             if not isinstance(event, dict):
                 continue

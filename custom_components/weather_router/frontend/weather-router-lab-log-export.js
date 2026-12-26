@@ -255,8 +255,95 @@ if (!proto.__weatherRouterLogExportEnhanced) {
     }
   };
 
+  // One shared confirmation surface for every Export2Git caller (logs,
+  // routing, manual tests and provider diagnostics). Never infer a Git success
+  // from a started request: only a complete confirmed backend response counts.
+  proto._wrValidGitExportReceipt = function(result) {
+    return result?.repository === "TheDaimos/Project-Log-And-Export" && result?.branch === "main" &&
+      typeof result.path === "string" && /^exports\/weather-router\/[A-Za-z0-9._/-]+\.json$/.test(result.path) &&
+      !result.path.split("/").some(part => !part || part === "." || part === "..") &&
+      typeof result.commit_sha === "string" && /^[0-9a-f]{40}$/i.test(result.commit_sha) &&
+      !result.pending && !result.pending_configuration && !result.error;
+  };
+  proto._wrShowGitExportReceipt = function(result) {
+    if (!this._wrValidGitExportReceipt(result)) return;
+    const repository = result?.repository;
+    const branch = result?.branch;
+    const path = result?.path;
+    const sha = result?.commit_sha;
+    if (typeof repository !== "string" ||
+        repository !== "TheDaimos/Project-Log-And-Export" ||
+        typeof branch !== "string" || !/^[A-Za-z0-9._/-]{1,120}$/.test(branch) ||
+        typeof path !== "string" || !/^exports\/weather-router\/[A-Za-z0-9._/-]+\.json$/.test(path) ||
+        typeof sha !== "string" || !/^[0-9a-f]{40}$/i.test(sha)) return;
+    const root = this.shadowRoot;
+    if (!root) return;
+    let card = root.getElementById("wr-git-export-receipt");
+    if (!card) {
+      card = document.createElement("section");
+      card.id = "wr-git-export-receipt";
+      card.setAttribute("role", "status");
+      card.setAttribute("aria-live", "polite");
+      card.style.cssText = "position:fixed;z-index:10018;right:14px;bottom:14px;max-width:min(460px,calc(100vw - 28px));width:100%;box-sizing:border-box;padding:14px 16px;border:1px solid #469a70;border-radius:12px;background:#14251c;color:#e3f6e8;box-shadow:0 12px 35px #0008;font-size:12px;";
+      const header = document.createElement("div");
+      header.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;";
+      const heading = document.createElement("strong");
+      heading.textContent = "✓ Export2Git erfolgreich";
+      heading.style.color = "#8ce0a8";
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = "✕";
+      close.setAttribute("aria-label", "Exportbestätigung schließen");
+      close.style.cssText = "border:0;background:transparent;color:inherit;cursor:pointer;font-size:16px;";
+      close.addEventListener("click", () => { card.hidden = true; });
+      header.append(heading, close);
+      const label = document.createElement("div");
+      label.textContent = "Export-Pfad";
+      label.style.cssText = "margin-top:11px;font-size:11px;opacity:.85;";
+      const location = document.createElement("div");
+      location.dataset.role = "location";
+      location.style.cssText = "margin-top:4px;overflow-wrap:anywhere;user-select:text;font-family:monospace;font-size:11px;";
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;";
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "Pfad für KI kopieren";
+      copy.style.cssText = "padding:7px 10px;border:1px solid #469a70;border-radius:7px;background:#20432e;color:#e3f6e8;cursor:pointer;";
+      const copied = document.createElement("span");
+      copied.dataset.role = "copy-status";
+      copied.style.cssText = "font-size:11px;min-height:1em;";
+      copy.addEventListener("click", async () => {
+        const value = card.dataset.clipboardValue || "";
+        const ok = value && typeof this._wrEventLogCopyText === "function"
+          ? await this._wrEventLogCopyText(value) : false;
+        copied.textContent = ok ? "✓ Pfad kopiert" : "Kopieren fehlgeschlagen";
+        copied.style.color = ok ? "#8ce0a8" : "#ff9c9c";
+      });
+      actions.append(copy, copied);
+      card.append(header, label, location, actions);
+      root.append(card);
+    }
+    const fullPath = repository + "@" + branch + "/" + path;
+    card.querySelector('[data-role="location"]').textContent = fullPath;
+    // Include a usable exact file URL for the next AI session, if given by
+    // GitHub, without exposing credentials or untrusted arbitrary URLs.
+    const expectedUrl = "https://github.com/" + repository + "/blob/" + sha + "/" + path;
+    card.dataset.clipboardValue = "Export2Git erfolgreich\nRepository: " + repository +
+      "\nBranch: " + branch + "\nDatei: " + path +
+      "\nCommit: " + sha + "\nGitHub: " + expectedUrl;
+    card.querySelector('[data-role="copy-status"]').textContent = "";
+    // Native dialogs live in the browser top layer. A sibling toast is visible
+    // behind it but cannot receive pointer/focus; keep the receipt in its scope.
+    const activeDialog = root.querySelector("dialog[open]");
+    (activeDialog || root).append(card);
+    card.hidden = false;
+  };
+
   proto._wrGitExportSnapshot = async function(snapshot, options = {}) {
     if (!snapshot || !this._hass) throw new Error("Kein exportierbarer Snapshot verfügbar.");
+    const receiptGeneration = this._wrGitReceiptGeneration = (this._wrGitReceiptGeneration || 0) + 1;
+    const oldReceipt = this.shadowRoot?.getElementById("wr-git-export-receipt");
+    if (oldReceipt) oldReceipt.hidden = true;
     // Source repositories may later be published; only the isolated archive
     // is a valid destination, including for manual and routing exports.
     if (options.target && options.target !== "archive") {
@@ -336,20 +423,40 @@ if (!proto.__weatherRouterLogExportEnhanced) {
       safeRing.error = "ring_status_unavailable";
     }
     snapshot = {...snapshot, opera_ring_buffer: safeRing, dwd_coverage_preflight:safeDwdRows(snapshot)};
+    const priorReceipt = this.shadowRoot?.getElementById("wr-git-export-receipt");
+    if (priorReceipt) priorReceipt.hidden = true;
     const target = "archive";
     let state = await this._wrLogGitStatus(target);
     if (!state?.configured) {
       this._wrGitPendingExport = { target, snapshot, options };
       options.onConfigure?.();
+      // The existing token dialog is outside the native storage top layer.
+      // Close that layer before opening configuration, otherwise it is inert.
+      this.shadowRoot?.querySelector?.("dialog[open]")?.close();
       this._wrLogGitOpenConfig(target);
       return { pending_configuration: true };
     }
     try {
+      // A receipt belongs to the most recently confirmed commit, not to the
+      // request currently starting. Hide the old receipt while checking.
+      const priorReceipt = this.shadowRoot?.getElementById("wr-git-export-receipt");
+      if (priorReceipt) priorReceipt.hidden = true;
       options.onStart?.(state);
       const result = await this._hass.callWS({
         type: "weather_router/log_git_export", target, snapshot,
       });
-      options.onSuccess?.(result);
+      if (!this._wrValidGitExportReceipt(result)) throw new Error("Kein bestätigter GitHub-Commit im Exportergebnis.");
+      // Reuse the same verified export receipt across *all* call sites.
+      // Keep UI feedback best-effort; do not turn an acknowledged Git commit
+      // into a failed export if the confirmation panel cannot be rendered.
+      try {
+        if (receiptGeneration === this._wrGitReceiptGeneration) this._wrShowGitExportReceipt?.(result);
+      } catch (_ignored) {}
+      try { options.onSuccess?.(result); }
+      catch (_ignored) {
+        // A stale/detached UI cannot undo an acknowledged GitHub commit.
+        try { this._wrLog?.("git_export_ui_callback_failed", {stage:"confirmed_commit"}, "warning"); } catch (_ignoredLog) {}
+      }
       return result;
     } catch (error) {
       options.onError?.(error);

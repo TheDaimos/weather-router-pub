@@ -41,6 +41,22 @@ class WeatherRouterLogExportError(RuntimeError):
     """Base failure for explicit WeatherRouter log export."""
 
 
+
+
+def _identity_commit(_snapshot=None):
+    """Server-side build identity only; a browser-supplied value is never used.
+
+    build_identity is already imported at integration load (websocket_api), so
+    this is a cached module lookup, not file I/O in the event loop.
+    """
+    try:
+        from .build_identity import build_identity
+    except ImportError:
+        return None
+    commit = build_identity().get("source_commit")
+    import re as _re
+    return commit if isinstance(commit, str) and _re.fullmatch(r"[0-9a-f]{40}", commit) else None
+
 def _sanitize(value: Any, secrets: tuple[str, ...] = (), *, allow_location: bool = False) -> Any:
     """Recursively redact secrets immediately before Git serialization."""
     if isinstance(value, dict):
@@ -315,8 +331,9 @@ class WeatherRouterLogGitClient:
                     "exportId": export_id,
                 },
                 "source": {
-                    "repository": "TheDaimos/weather-router-dev",
-                    "commit": None,
+                    "repository": "TheDaimos/weather-router-pub",
+                    # Only a commit recorded in the matching build identity, never guessed.
+                    "commit": _identity_commit(snapshot),
                 },
                 "test": {
                     "id": safe(test.get("id") or snapshot.get("test_id")),

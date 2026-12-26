@@ -248,7 +248,12 @@ if (!proto.__weatherRouterEventLogEnhanced) {
     textarea.value = text;
     textarea.setAttribute("readonly", "");
     textarea.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
-    document.body.appendChild(textarea);
+    const activeBefore = this.shadowRoot?.activeElement || document.activeElement;
+    // Outside a native modal dialog the body is inert. Keep the fallback
+    // selection inside the active dialog so mobile/denied Clipboard API works.
+    const copyHost = this.shadowRoot?.querySelector("dialog[open]") || document.body;
+    copyHost.appendChild(textarea);
+    textarea.focus();
     textarea.select();
     let copied = false;
     try {
@@ -257,6 +262,7 @@ if (!proto.__weatherRouterEventLogEnhanced) {
       copied = false;
     }
     textarea.remove();
+    activeBefore?.focus?.({ preventScroll: true });
     return copied;
   };
 

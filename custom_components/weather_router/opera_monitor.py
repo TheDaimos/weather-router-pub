@@ -74,11 +74,12 @@ class OperaMonitor:
         """Read a strictly bounded owned journal, excluding unsupported fields."""
         if self._metadata_file.is_symlink():
             raise ValueError("unsafe_monitor_metadata")
-        if not self._metadata_file.exists():
+        pooled = self.store.load_aux("observations") if hasattr(getattr(self, "store", None), "load_aux") else None
+        if pooled is None and not self._metadata_file.exists():
             return
-        if self._metadata_file.stat().st_size > 128 * 1024:
+        if pooled is None and self._metadata_file.stat().st_size > 128 * 1024:
             raise ValueError("oversized_monitor_metadata")
-        value = json.loads(self._metadata_file.read_text(encoding="utf-8"))
+        value = json.loads(pooled if pooled is not None else self._metadata_file.read_text(encoding="utf-8"))
         if type(value) is not dict or len(value) > 192:
             raise ValueError("invalid_monitor_metadata")
         admitted = {}
@@ -113,6 +114,9 @@ class OperaMonitor:
         self.last_download = max(prior) if prior else None
 
     def _save(self):
+        if hasattr(getattr(self, "store", None), "save_aux"):
+            self.store.save_aux("observations", self._observations)
+            return
         import os
         from uuid import uuid4
         if self._metadata_file.is_symlink():
@@ -129,11 +133,13 @@ class OperaMonitor:
             temp.unlink(missing_ok=True)
 
     def _load_source_history(self):
-        if self._source_history_file.is_symlink() or not self._source_history_file.exists():
-            return
-        if self._source_history_file.stat().st_size > 64 * 1024:
-            return
-        data = json.loads(self._source_history_file.read_text(encoding="utf-8"))
+        pooled = self.store.load_aux("source_history") if hasattr(getattr(self, "store", None), "load_aux") else None
+        if pooled is None:
+            if self._source_history_file.is_symlink() or not self._source_history_file.exists():
+                return
+            if self._source_history_file.stat().st_size > 64 * 1024:
+                return
+        data = json.loads(pooled if pooled is not None else self._source_history_file.read_text(encoding="utf-8"))
         if type(data) is dict:
             successes = data.get("last_success", {})
             if type(successes) is dict:
@@ -170,6 +176,11 @@ class OperaMonitor:
         ]
 
     def _save_source_history(self):
+        if hasattr(getattr(self, "store", None), "save_aux"):
+            self.store.save_aux("source_history", {"events": self.source_history[-100:],
+                "last_success": self.source_last_success,
+                "last_probe_success": self.source_last_probe_success})
+            return
         import os
         from uuid import uuid4
         if self._source_history_file.is_symlink():
@@ -200,7 +211,10 @@ class OperaMonitor:
         except (OSError, ValueError, json.JSONDecodeError):
             self.source_history = []
         self._stop.clear()
-        self._task = self.hass.async_create_task(self._run())
+        # Endless watcher: must not be a tracked task, or HA bootstrap waits for
+        # it ("Setup timed out for bootstrap ... OperaMonitor._run", VM109 log).
+        self._task = self.hass.async_create_background_task(
+            self._run(), "weather_router_opera_monitor")
         from .diagnostic_center import record
         record(self.hass, category="raster", outcome="started",
                details={"initialized": True})
@@ -277,6 +291,8 @@ class OperaMonitor:
         if not self.enabled or not self._rate_allowed() or self._lock.locked():
             return {"status": "disabled_or_busy"}
         async with self._lock:
+            storage_write_options = ({"write_epoch": self.store.write_epoch}
+                                     if hasattr(self.store, "write_epoch") else {})
             try:
                 now = datetime.now(timezone.utc)
                 self.last_check = now.isoformat().replace("+00:00", "Z")
@@ -421,7 +437,7 @@ class OperaMonitor:
 
                     result = await self.hass.async_add_executor_job(partial(
                         self.store.store, stamp=stamp, original=raw_file,
-                        expected_sha256=digest, validate_original=validate))
+                        expected_sha256=digest, validate_original=validate, **storage_write_options))
                     item = {
                         "stamp": stamp,
                         "first_seen_utc": observed.isoformat().replace("+00:00", "Z"),

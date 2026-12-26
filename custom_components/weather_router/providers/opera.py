@@ -343,6 +343,9 @@ class OperaProvider:
                 if selected["bytes"] > MAX_BYTES:
                     return {**report, "download":"BLOCKED", "error":"hdf5_size_limit"}
                 url = BUCKET + "/" + selected["key"]
+                ring_before_download = hass.data.get("weather_router", {}).get("opera_ring_buffer", {}).get("store")
+                storage_write_options = ({"write_epoch": ring_before_download.write_epoch}
+                    if hasattr(ring_before_download, "write_epoch") else {})
                 data = bytearray()
                 async with asyncio.timeout(TIMEOUT):
                     async with session.get(url,allow_redirects=False,ssl=True,
@@ -382,7 +385,7 @@ class OperaProvider:
                         ring_result = await hass.async_add_executor_job(partial(
                             ring_store.store, stamp=expected_stamp, original=bytes(data),
                             expected_sha256=digest_for_ring,
-                            validate_original=_admit_original))
+                            validate_original=_admit_original, **storage_write_options))
                         stored_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                         ring_state["manual_last_download_utc"] = stored_at
                         ring_state["manual_last_stamp_utc"] = selected["nominal_filename_utc"]

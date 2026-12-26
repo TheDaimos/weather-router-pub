@@ -18,10 +18,11 @@ from .opera_tile_http import OdimRateTileRegistration
 
 
 class RateDelivery:
-    def __init__(self, *, max_age_seconds=lambda: 1500):
+    def __init__(self, *, max_age_seconds=lambda: 1500, cache_factory=None):
         self.max_age_seconds = max_age_seconds
         self.registry = RateTileRegistry()
-        self.cache = ImmutableFrameCache(max_bytes=36 * 1024 * 1024,
+        self._cache_factory = cache_factory or ImmutableFrameCache
+        self.cache = self._cache_factory(max_bytes=36 * 1024 * 1024,
                                          protected_paths=self.registry.retained_paths)
         self.current_stamp = None
         self._promotion_lock = RLock()
@@ -138,7 +139,7 @@ class RateDelivery:
         with self._promotion_lock:
             self.revoke()
             self.cache.close()
-            self.cache = ImmutableFrameCache(max_bytes=36 * 1024 * 1024,
+            self.cache = getattr(self, '_cache_factory', ImmutableFrameCache)(max_bytes=36 * 1024 * 1024,
                                              protected_paths=self.registry.retained_paths)
 
     def close(self):

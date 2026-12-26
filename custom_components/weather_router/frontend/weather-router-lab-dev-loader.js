@@ -1,6 +1,7 @@
 const TARGET_ELEMENT = "weather-router-lab";
-const WR_LAB_BUILD_VERSION = "1.0.4";
-const LOADER_REV = "1.0-loader-336"
+const WR_LAB_BUILD_VERSION = "1.0.7";
+const WR_LAB_BUILD_CHANNEL = "FINAL";
+const LOADER_REV = "1.0-loader-360"
 
 class WeatherRouterLabDevLoader extends HTMLElement {
   constructor() {
@@ -50,7 +51,7 @@ class WeatherRouterLabDevLoader extends HTMLElement {
 
     const loading = document.createElement("div");
     loading.style.cssText = "padding:20px;font:14px system-ui,sans-serif;color:var(--primary-text-color,#eee)";
-    loading.textContent = `WeatherRouter Lab WR ${WR_LAB_BUILD_VERSION} · FINAL wird geladen … (${LOADER_REV})`;
+    loading.textContent = `WeatherRouter Lab WR ${WR_LAB_BUILD_VERSION} · ${WR_LAB_BUILD_CHANNEL} wird geladen … (${LOADER_REV})`;
     this.replaceChildren(loading);
 
     const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -132,6 +133,9 @@ class WeatherRouterLabDevLoader extends HTMLElement {
         console.info("[WeatherRouter] loading map workspace module", mapWorkspaceUrl.href);
         await import(mapWorkspaceUrl.href);
 
+        const storageUrl = new URL("./weather-router-lab-storage.js", import.meta.url);
+        storageUrl.searchParams.set("dev", token);
+        await import(storageUrl.href);
         if (!customElements.get(TARGET_ELEMENT)) {
           throw new Error(`Custom element ${TARGET_ELEMENT} wurde nicht registriert.`);
         }

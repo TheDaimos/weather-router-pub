@@ -2,7 +2,10 @@ import * as maplibregl from "https://unpkg.com/maplibre-gl@6.9.1/dist/maplibre-g
 
 const SELECT_ENTITY = "select.weather_router_reference_location";
 const MAPLIBRE_CSS = "https://unpkg.com/maplibre-gl@6.9.1/dist/maplibre-gl.css";
-const WR_LAB_BUILD_VERSION = "1.0.4";
+const WR_LAB_BUILD_VERSION = "1.0.7";
+// Build identity: channel of THIS build and last published FINAL are separate facts.
+const WR_LAB_BUILD_CHANNEL = "FINAL";
+const WR_LAST_PUBLISHED_FINAL = "1.0.3";
 const LAB_MENU_STATE_KEY = "weather_router_lab_menu_state_v1";
 
 const OPENFREEMAP_STYLES = {
@@ -238,7 +241,9 @@ class WeatherRouterLab extends HTMLElement {
     try {
       const snapshot = await this._operaDiagnosticSnapshot();
       if (toGit) {
-        const result = await this._hass.callWS({type:"weather_router/log_git_export",target:"archive",snapshot});
+        const result = await this._wrGitExportSnapshot(snapshot);
+      if (result?.pending_configuration) return;
+        if (result?.pending_configuration) { if(status) status.textContent="Export wartet auf Konfiguration."; return; }
         if (status) status.textContent = "✓ OPERA Export2Git: " + (result.path || result.url || "Project-Log-And-Export");
       } else {
         const blob = new Blob([JSON.stringify(snapshot, null, 2)], {type:"application/json"});
@@ -414,7 +419,8 @@ class WeatherRouterLab extends HTMLElement {
         if (!this._test68Result) throw new Error("Zuerst Nord/Süd vergleichen");
         const {north_first,south_first,...rest}=this._test68Result;
         const snapshot={...rest,north_first:{status:north_first.status,png_bytes:north_first.png_bytes,pixel_statistics:north_first.pixel_statistics},south_first:{status:south_first.status,png_bytes:south_first.png_bytes,pixel_statistics:south_first.pixel_statistics},scientific_approval:false};
-        const output=await this._hass.callWS({type:"weather_router/log_git_export",target:"archive",snapshot});
+        const output=await this._wrGitExportSnapshot(snapshot);
+        if(output?.pending_configuration){status.textContent="Export wartet auf Konfiguration.";return;}
         status.textContent="TEST68-D Export2Git: "+(output.path||"gespeichert");
       }
     } catch(error) {status.textContent="TEST68-D gesperrt: "+(error?.code||error?.message||"Unbekannter Fehler");}
@@ -704,7 +710,7 @@ class WeatherRouterLab extends HTMLElement {
       <div class="layout">
         <aside class="sidebar">
           <h1>WeatherRouter Lab</h1>
-          <div class="subtitle">WR ${WR_LAB_BUILD_VERSION} · FINAL · interner Router-/Provider-Prüfstand</div>
+          <div class="subtitle">WR ${WR_LAB_BUILD_VERSION} · ${WR_LAB_BUILD_CHANNEL} · interner Router-/Provider-Prüfstand</div>
 
           <details class="card lab-menu" data-lab-menu-key="basemap" open>
             <summary>Karte & Basiskarte</summary>
@@ -1301,7 +1307,8 @@ class WeatherRouterLab extends HTMLElement {
       await this._monitorRefresh();
       const snapshot = this._monitorExportSnapshot();
       if (!snapshot) return;
-      const result = await this._hass.callWS({type:"weather_router/log_git_export",target:"archive",snapshot});
+      const result = await this._wrGitExportSnapshot(snapshot);
+      if (result?.pending_configuration) return;
       status.textContent = "✓ Export2Git erfolgreich: " + (result.path || result.url || "Privates Archiv");
       button.textContent = "✓ Export erfolgreich";
     } catch(error) {
@@ -2907,7 +2914,8 @@ class WeatherRouterLab extends HTMLElement {
     button.style.color = "";
     button.style.borderColor = "";
     try {
-      const result = await this._hass.callWS({type:"weather_router/log_git_export", target:"archive", snapshot});
+      const result = await this._wrGitExportSnapshot(snapshot);
+      if (result?.pending_configuration) return;
       button.textContent = "Export2Git erfolgreich";
       button.style.color = "#22c55e";
       button.style.borderColor = "#22c55e";
@@ -3082,5 +3090,7 @@ class WeatherRouterLab extends HTMLElement {
 }
 
 WeatherRouterLab.buildVersion = WR_LAB_BUILD_VERSION;
+WeatherRouterLab.buildChannel = WR_LAB_BUILD_CHANNEL;
+WeatherRouterLab.lastPublishedFinal = WR_LAST_PUBLISHED_FINAL;
 
 if (!customElements.get("weather-router-lab")) customElements.define("weather-router-lab",WeatherRouterLab);

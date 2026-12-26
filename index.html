@@ -1359,18 +1359,38 @@
       </div>
     </section>
 
+    <section id="funktionen">
+      <div class="shell">
+        <div class="section-head">
+          <div class="eyebrow">Funktionsumfang</div>
+          <h2>WeatherRouter 1.0.7 FINAL</h2>
+          <p>WeatherRouter ist eine optionale Home-Assistant-Integration mit 39 registrierten Providereinträgen in acht Fachbereichen. Verfügbarkeit und Freigabe hängen von Quelle, Standort und Consumer ab.</p>
+        </div>
+        <div class="grid">
+          <article class="card"><h3>Radar, Nowcast und Zugbewegung</h3><p>DWD, OPERA und NASA: Kartenmosaike und progressive Datenlieferung. Standortbezogener DWD-Nowcast bis zu 120 Minuten in 5-Minuten-Schritten, Zugrichtung, Geschwindigkeit und geschätzte Ankunft. Fehlende Daten sind kein trockener Zustand.</p></article>
+          <article class="card"><h3>Regionale Wetterlage und Straßen</h3><p>DWD CDC, MOSMIX-L und GMA/BUFR, regionale Messwerte von bis zu acht Stationen im Umkreis von 5–100 km sowie SWSMOS-Prognosen für Straßenoberflächentemperatur und Straßenzustand.</p></article>
+          <article class="card"><h3>Amtliche Warnungen</h3><p>DWD CAP und amtliche Warngebiete einschließlich Küsten und Seen, lokale und regionale Relevanz, Warnstufen, Quellenstatus und begrenzte Historie. Räumliche Filterung von NINA-/LHP-Hochwassermeldungen.</p></article>
+          <article class="card"><h3>Pegel und Hydrologie</h3><p>Optionale WSV-PEGELONLINE-Abfrage mit Einwilligung: Wasserstand über Pegelnullpunkt, Tendenz, amtliche Bezugswerte, Entfernung und Richtung. Pegelmessung und Hochwasserwarnung bleiben getrennt.</p></article>
+          <article class="card"><h3>Dynamischer Speicherpool</h3><p>Persistente Originaldaten und ausgewählte Historien in einem gemeinsamen Pool von 256–2048 MiB. Aufbewahrung, Integritätsprüfung und Wiederanlauf; Wetterdateien außerhalb regulärer Home-Assistant-Backups. Weitere Kurzzeitpuffer im RAM.</p></article>
+          <article class="card"><h3>Gemeinsame Datenbasis</h3><p>GewitterRadar und Weather Station Premium können WeatherRouter optional nutzen. Authentifizierte Consumer-Schnittstellen und eine Python-Brücke unterstützen auch serverseitige Abfragen und Sensoren. Die Anwendungen bleiben eigenständig.</p></article>
+          <article class="card"><h3>Weitere Datenbereiche</h3><p>Wind, Temperatur, Wolken, Satelliten, Isobaren, Blitzdaten, Sonne und Mond, Pollen, Naturgefahren, Bevölkerungsschutz, öffentliche Sicherheit, Luftfahrt und biologische Gefahren – nach Quellenvertrag und Abdeckung.</p></article>
+        </div>
+        <p>Quellen- und Standortabdeckung, Freigaben sowie reale Geräteabnahmen bestimmen, welche Funktionen tatsächlich verfügbar sind.</p>
+      </div>
+    </section>
+
     <section>
       <div class="shell">
         <div class="section-head">
           <div class="eyebrow">Öffentlicher Projektzugang</div>
-          <h2>Quellspiegel und Projektseite bewusst getrennt vom privaten Entwicklungsstand.</h2>
+          <h2>Installation über HACS</h2>
           <p>
-            Das öffentliche Repository ist ein unabhängig versionierter Validierungs- und Dokumentationsspiegel.
-            Es ist weder die private Entwicklungsquelle noch automatisch ein installierbares Home-Assistant-Paket.
+            Die FINAL-Versionen werden über das öffentliche GitHub-Repository und HACS bereitgestellt. Repository in HACS als benutzerdefinierte Integration hinzufügen, veröffentlichte Version installieren, Home Assistant neu starten und WeatherRouter unter Geräte & Dienste hinzufügen.
           </p>
         </div>
         <div class="hero-actions">
           <a class="btn" href="https://github.com/TheDaimos/weather-router-pub" rel="noopener noreferrer">weather-router-pub auf GitHub</a>
+          <a class="btn secondary" href="https://github.com/TheDaimos/weather-router-pub/releases" rel="noopener noreferrer">Veröffentlichte Releases</a>
         </div>
       </div>
     </section>
@@ -1403,7 +1423,7 @@
       >
     </div>
   </footer>
-  <script src="assets/project-page/i18n.js?v=20261005-7" defer></script>
+  <script src="assets/project-page/i18n.js?v=20261226-1" defer></script>
   <script src="assets/project-page/routing-flow.js?v=20261005-9" defer></script>
 </body>
 </html>

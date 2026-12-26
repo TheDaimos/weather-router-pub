@@ -1,0 +1,353 @@
+{
+  "de": {
+    "eyebrow": "Funktionen und Vorteile",
+    "heading": "Mehr Möglichkeiten aus jeder Datenquelle.",
+    "intro": "WeatherRouter verbindet Wetter-, Umwelt- und Gefahreninformationen zentral mit Home Assistant. Hinter den Provider-Anbindungen stehen zahlreiche unterschiedliche Datenfunktionen – weit mehr als nur die Auswahl eines Anbieters.",
+    "example": "Ein Beispiel ist der DWD: Sein Katalog umfasst Niederschlagsradar, Gewitterzellen, Blitzdichte, amtliche Wetterwarnungen und Modellfelder für Niederschlag, Temperatur und Wind. Weitere Quellen wie OPERA und NASA ergänzen den Datenzugang.",
+    "providers": "Provider-Anbindungen",
+    "domains": "Fachbereiche",
+    "functions": "Datenfunktionen",
+    "one": "Datenfunktion",
+    "many": "Datenfunktionen",
+    "availability": "Die Zahlen beschreiben den registrierten Katalogumfang. Welche Daten tatsächlich nutzbar sind, hängt von Region, Quellenfreigabe, Aktualität und der unterstützenden Anwendung ab. Eine Datenfunktion kann mehrere Anbieter haben und wird trotzdem nur einmal gezählt.",
+    "version": "Katalogstand: WeatherRouter",
+    "catalog": "Funktionskatalog",
+    "registry": "Providerregister",
+    "nav": "Vorteile",
+    "rows": [
+      [
+        "Wetter",
+        "Regenradar, kurzfristige Niederschlagsentwicklung, Wetterprognosen, Messwerte, Satellitenbilder, Blitzinformationen und UV."
+      ],
+      [
+        "Pollen",
+        "Informationen zu Erle, Birke, Gräsern, Beifuß, Olive und Ambrosia."
+      ],
+      [
+        "Naturgefahren",
+        "Informationen zu Hochwasser, Erdbeben, Vulkanaktivität, Tsunami und tropischen Wirbelstürmen."
+      ],
+      [
+        "Bevölkerungsschutz",
+        "Zusammengeführte amtliche Meldungen, etwa zu Bränden, Evakuierungen und Infrastrukturausfällen."
+      ],
+      [
+        "Öffentliche Sicherheit",
+        "Amtliche Sicherheits- und Polizeimeldungen."
+      ],
+      [
+        "Luftfahrt",
+        "Flugwetterwarnungen wie SIGMET, AIRMET und G-AIRMET."
+      ],
+      [
+        "Sonne und Weltraum",
+        "Sonnenbilder, Polarlichtdaten, Sonnen- und Mondzeiten, Mondkarten und ISS-Livebilder."
+      ],
+      [
+        "Artenvorkommen",
+        "Vorkommensdaten und Nachweisdichten zu Arten und Wildtieren. Keine Aussage über eine akute Gefahr oder die Populationsgröße."
+      ]
+    ]
+  },
+  "en": {
+    "eyebrow": "Features and benefits",
+    "heading": "More possibilities from every data source.",
+    "intro": "WeatherRouter brings weather, environmental and hazard information together in Home Assistant. Its provider integrations offer many distinct data capabilities – much more than simply choosing a provider.",
+    "example": "DWD is one example: its catalogue includes precipitation radar, thunderstorm cells, lightning density, official weather warnings and model layers for precipitation, temperature and wind. Other sources, including OPERA and NASA, extend the available data pathways.",
+    "providers": "Provider integrations",
+    "domains": "Domains",
+    "functions": "Data capabilities",
+    "one": "data capability",
+    "many": "data capabilities",
+    "availability": "These figures describe the registered catalogue. Actual usability depends on region, source eligibility, freshness and application support. A data capability can have several providers and is still counted only once.",
+    "version": "Catalogue baseline: WeatherRouter",
+    "catalog": "Capability catalogue",
+    "registry": "Provider registry",
+    "nav": "Benefits",
+    "rows": [
+      [
+        "Weather",
+        "Rain radar, short-term precipitation development, forecasts, observations, satellite imagery, lightning information and UV."
+      ],
+      [
+        "Pollen",
+        "Information on alder, birch, grass, mugwort, olive and ragweed."
+      ],
+      [
+        "Natural hazards",
+        "Information on floods, earthquakes, volcanic activity, tsunamis and tropical cyclones."
+      ],
+      [
+        "Civil protection",
+        "Aggregated official messages, including fires, evacuations and infrastructure outages."
+      ],
+      [
+        "Public safety",
+        "Official safety and police messages."
+      ],
+      [
+        "Aviation",
+        "Aviation weather advisories such as SIGMET, AIRMET and G-AIRMET."
+      ],
+      [
+        "Sun and space",
+        "Solar imagery, aurora data, sun and moon times, lunar maps and live ISS imagery."
+      ],
+      [
+        "Species occurrence",
+        "Occurrence records and reporting densities for species and wildlife. These do not establish an immediate danger or population size."
+      ]
+    ]
+  },
+  "fr": {
+    "eyebrow": "Fonctions et avantages",
+    "heading": "Plus de possibilités pour chaque source de données.",
+    "intro": "WeatherRouter rassemble les informations météorologiques, environnementales et de dangers dans Home Assistant. Ses connexions aux fournisseurs proposent de nombreuses fonctions distinctes, au-delà du simple choix d’un fournisseur.",
+    "example": "Le DWD en est un exemple : radar de précipitations, cellules orageuses, densité de foudre, alertes météorologiques officielles et couches de modèles pour les précipitations, la température et le vent. OPERA et la NASA complètent ces sources.",
+    "providers": "Connexions fournisseurs",
+    "domains": "Domaines",
+    "functions": "Fonctions de données",
+    "one": "fonction de données",
+    "many": "fonctions de données",
+    "availability": "Ces chiffres décrivent le catalogue enregistré. Les données utilisables dépendent de la région, des autorisations, de leur actualité et de l’application. Une fonction peut avoir plusieurs fournisseurs et n’est comptée qu’une fois.",
+    "version": "Version du catalogue : WeatherRouter",
+    "catalog": "Catalogue des fonctions",
+    "registry": "Registre des fournisseurs",
+    "nav": "Avantages",
+    "rows": [
+      [
+        "Météo",
+        "Radar de pluie, évolution à court terme des précipitations, prévisions, observations, images satellite, foudre et UV."
+      ],
+      [
+        "Pollen",
+        "Informations sur l’aulne, le bouleau, les graminées, l’armoise, l’olivier et l’ambroisie."
+      ],
+      [
+        "Risques naturels",
+        "Informations sur les crues, séismes, volcans, tsunamis et cyclones tropicaux."
+      ],
+      [
+        "Protection civile",
+        "Messages officiels regroupés : incendies, évacuations et pannes d’infrastructure."
+      ],
+      [
+        "Sécurité publique",
+        "Messages officiels de sécurité et de police."
+      ],
+      [
+        "Aviation",
+        "Avis météorologiques aéronautiques tels que SIGMET, AIRMET et G-AIRMET."
+      ],
+      [
+        "Soleil et espace",
+        "Images solaires, données aurorales, horaires du Soleil et de la Lune, cartes lunaires et images ISS en direct."
+      ],
+      [
+        "Présence des espèces",
+        "Observations et densités de signalements d’espèces et d’animaux sauvages. Elles ne prouvent ni un danger immédiat ni la taille d’une population."
+      ]
+    ]
+  },
+  "es": {
+    "eyebrow": "Funciones y ventajas",
+    "heading": "Más posibilidades con cada fuente de datos.",
+    "intro": "WeatherRouter reúne información meteorológica, ambiental y de peligros en Home Assistant. Las conexiones con proveedores ofrecen numerosas funciones de datos, mucho más que elegir un proveedor.",
+    "example": "El DWD es un ejemplo: radar de precipitaciones, células tormentosas, densidad de rayos, avisos meteorológicos oficiales y capas de modelos de precipitación, temperatura y viento. OPERA y NASA amplían las fuentes de datos.",
+    "providers": "Conexiones de proveedores",
+    "domains": "Ámbitos",
+    "functions": "Funciones de datos",
+    "one": "función de datos",
+    "many": "funciones de datos",
+    "availability": "Las cifras describen el catálogo registrado. El uso depende de la región, los permisos, la actualidad de los datos y la aplicación. Una función puede tener varios proveedores y se cuenta una sola vez.",
+    "version": "Versión del catálogo: WeatherRouter",
+    "catalog": "Catálogo de funciones",
+    "registry": "Registro de proveedores",
+    "nav": "Ventajas",
+    "rows": [
+      [
+        "Tiempo",
+        "Radar de lluvia, evolución de precipitaciones a corto plazo, previsiones, observaciones, imágenes por satélite, rayos y UV."
+      ],
+      [
+        "Polen",
+        "Información sobre aliso, abedul, gramíneas, artemisa, olivo y ambrosía."
+      ],
+      [
+        "Peligros naturales",
+        "Información sobre inundaciones, terremotos, actividad volcánica, tsunamis y ciclones tropicales."
+      ],
+      [
+        "Protección civil",
+        "Mensajes oficiales agrupados sobre incendios, evacuaciones y fallos de infraestructuras."
+      ],
+      [
+        "Seguridad pública",
+        "Mensajes oficiales de seguridad y policía."
+      ],
+      [
+        "Aviación",
+        "Avisos meteorológicos aeronáuticos como SIGMET, AIRMET y G-AIRMET."
+      ],
+      [
+        "Sol y espacio",
+        "Imágenes solares, datos de auroras, horarios solares y lunares, mapas lunares e imágenes de la ISS en directo."
+      ],
+      [
+        "Presencia de especies",
+        "Registros y densidades de observaciones de especies y fauna. No demuestran un peligro inmediato ni el tamaño de una población."
+      ]
+    ]
+  },
+  "it": {
+    "eyebrow": "Funzioni e vantaggi",
+    "heading": "Più possibilità da ogni fonte di dati.",
+    "intro": "WeatherRouter riunisce informazioni meteorologiche, ambientali e sui pericoli in Home Assistant. Le connessioni ai fornitori offrono molte funzioni distinte, oltre alla semplice scelta di un fornitore.",
+    "example": "Il DWD ne è un esempio: radar delle precipitazioni, celle temporalesche, densità dei fulmini, allerte meteorologiche ufficiali e livelli di modello per precipitazioni, temperatura e vento. OPERA e NASA ampliano le fonti di dati.",
+    "providers": "Connessioni ai fornitori",
+    "domains": "Ambiti",
+    "functions": "Funzioni dati",
+    "one": "funzione dati",
+    "many": "funzioni dati",
+    "availability": "I numeri descrivono il catalogo registrato. L’utilizzo dipende dalla regione, dalle autorizzazioni, dall’aggiornamento dei dati e dall’applicazione. Una funzione può avere più fornitori e viene conteggiata una sola volta.",
+    "version": "Versione del catalogo: WeatherRouter",
+    "catalog": "Catalogo delle funzioni",
+    "registry": "Registro dei fornitori",
+    "nav": "Vantaggi",
+    "rows": [
+      [
+        "Meteo",
+        "Radar della pioggia, evoluzione delle precipitazioni a breve termine, previsioni, osservazioni, immagini satellitari, fulmini e UV."
+      ],
+      [
+        "Polline",
+        "Informazioni su ontano, betulla, graminacee, artemisia, olivo e ambrosia."
+      ],
+      [
+        "Pericoli naturali",
+        "Informazioni su alluvioni, terremoti, attività vulcanica, tsunami e cicloni tropicali."
+      ],
+      [
+        "Protezione civile",
+        "Messaggi ufficiali aggregati su incendi, evacuazioni e interruzioni delle infrastrutture."
+      ],
+      [
+        "Sicurezza pubblica",
+        "Messaggi ufficiali di sicurezza e polizia."
+      ],
+      [
+        "Aviazione",
+        "Avvisi meteorologici aeronautici come SIGMET, AIRMET e G-AIRMET."
+      ],
+      [
+        "Sole e spazio",
+        "Immagini solari, dati sulle aurore, orari solari e lunari, mappe lunari e immagini ISS in diretta."
+      ],
+      [
+        "Presenza di specie",
+        "Segnalazioni e densità di osservazione di specie e fauna. Non dimostrano un pericolo immediato né la dimensione di una popolazione."
+      ]
+    ]
+  },
+  "nl": {
+    "eyebrow": "Functies en voordelen",
+    "heading": "Meer mogelijkheden uit iedere gegevensbron.",
+    "intro": "WeatherRouter bundelt weer-, milieu- en gevareninformatie in Home Assistant. De providerkoppelingen bieden veel afzonderlijke gegevensfuncties, veel meer dan alleen een aanbieder kiezen.",
+    "example": "DWD is een voorbeeld: neerslagradar, onweerscellen, bliksemdichtheid, officiële weerwaarschuwingen en modellagen voor neerslag, temperatuur en wind. OPERA en NASA vullen de gegevensbronnen aan.",
+    "providers": "Providerkoppelingen",
+    "domains": "Domeinen",
+    "functions": "Gegevensfuncties",
+    "one": "gegevensfunctie",
+    "many": "gegevensfuncties",
+    "availability": "De cijfers beschrijven de geregistreerde catalogus. Gebruik hangt af van regio, brontoelating, actualiteit en de toepassing. Een gegevensfunctie kan meerdere aanbieders hebben en telt toch maar één keer.",
+    "version": "Catalogusversie: WeatherRouter",
+    "catalog": "Functiecatalogus",
+    "registry": "Providerregister",
+    "nav": "Voordelen",
+    "rows": [
+      [
+        "Weer",
+        "Regenradar, neerslagontwikkeling op korte termijn, verwachtingen, waarnemingen, satellietbeelden, blikseminformatie en UV."
+      ],
+      [
+        "Pollen",
+        "Informatie over els, berk, grassen, bijvoet, olijf en ambrosia."
+      ],
+      [
+        "Natuurgevaren",
+        "Informatie over overstromingen, aardbevingen, vulkanen, tsunami’s en tropische cyclonen."
+      ],
+      [
+        "Civiele bescherming",
+        "Gebundelde officiële meldingen over brand, evacuaties en uitval van infrastructuur."
+      ],
+      [
+        "Openbare veiligheid",
+        "Officiële veiligheids- en politiemeldingen."
+      ],
+      [
+        "Luchtvaart",
+        "Luchtvaartweerwaarschuwingen zoals SIGMET, AIRMET en G-AIRMET."
+      ],
+      [
+        "Zon en ruimte",
+        "Zonnebeelden, poollichtgegevens, zon- en maantijden, maankaarten en live ISS-beelden."
+      ],
+      [
+        "Soortenwaarnemingen",
+        "Waarnemingen en meldingsdichtheden van soorten en wilde dieren. Ze bewijzen geen acuut gevaar of populatiegrootte."
+      ]
+    ]
+  },
+  "pl": {
+    "eyebrow": "Funkcje i korzyści",
+    "heading": "Więcej możliwości z każdego źródła danych.",
+    "intro": "WeatherRouter łączy informacje pogodowe, środowiskowe i o zagrożeniach w Home Assistant. Integracje dostawców oferują wiele różnych funkcji danych, znacznie więcej niż sam wybór dostawcy.",
+    "example": "Przykładem jest DWD: radar opadów, komórki burzowe, gęstość wyładowań, oficjalne ostrzeżenia pogodowe i warstwy modeli opadów, temperatury oraz wiatru. OPERA i NASA rozszerzają dostępne źródła danych.",
+    "providers": "Integracje dostawców",
+    "domains": "Dziedziny",
+    "functions": "Funkcje danych",
+    "one": "funkcja danych",
+    "many": "funkcji danych",
+    "few": "funkcje danych",
+    "availability": "Liczby opisują zarejestrowany katalog. Użyteczność zależy od regionu, dopuszczenia źródła, aktualności i aplikacji. Jedna funkcja może mieć wielu dostawców, lecz jest liczona tylko raz.",
+    "version": "Wersja katalogu: WeatherRouter",
+    "catalog": "Katalog funkcji",
+    "registry": "Rejestr dostawców",
+    "nav": "Korzyści",
+    "rows": [
+      [
+        "Pogoda",
+        "Radar deszczu, krótkoterminowy rozwój opadów, prognozy, obserwacje, zdjęcia satelitarne, informacje o wyładowaniach i UV."
+      ],
+      [
+        "Pyłki",
+        "Informacje o olszy, brzozie, trawach, bylicy, oliwce i ambrozji."
+      ],
+      [
+        "Zagrożenia naturalne",
+        "Informacje o powodziach, trzęsieniach ziemi, wulkanach, tsunami i cyklonach tropikalnych."
+      ],
+      [
+        "Ochrona ludności",
+        "Zbiorcze oficjalne komunikaty o pożarach, ewakuacjach i awariach infrastruktury."
+      ],
+      [
+        "Bezpieczeństwo publiczne",
+        "Oficjalne komunikaty o bezpieczeństwie i komunikaty policji."
+      ],
+      [
+        "Lotnictwo",
+        "Ostrzeżenia meteorologiczne dla lotnictwa, takie jak SIGMET, AIRMET i G-AIRMET."
+      ],
+      [
+        "Słońce i kosmos",
+        "Zdjęcia Słońca, dane o zorzy, czasy Słońca i Księżyca, mapy Księżyca i obrazy ISS na żywo."
+      ],
+      [
+        "Występowanie gatunków",
+        "Obserwacje i zagęszczenie zgłoszeń gatunków oraz dzikich zwierząt. Nie dowodzą bezpośredniego zagrożenia ani liczebności populacji."
+      ]
+    ]
+  }
+}

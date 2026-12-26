@@ -1,0 +1,243 @@
+{
+  "source_baseline": "e3dd8211d5f47eda4fd687936d1463fb92363bb4",
+  "scope": "Public project presentation and README only",
+  "catalog": {
+    "version": "1.0.4",
+    "providers": 39,
+    "functions": 230,
+    "domains": 8,
+    "per_domain": {
+      "weather": 78,
+      "pollen": 6,
+      "natural_hazards": 20,
+      "civil_protection": 1,
+      "security": 1,
+      "aviation": 3,
+      "space": 33,
+      "biological_hazards": 88
+    },
+    "sources": [
+      {
+        "path": "custom_components/weather_router/consumer_capability_map.json",
+        "commit": "658295368b5e5efa5e052efb26947dc7b58bf6f8",
+        "sha256": "d9abbc810dc5fbc1b920da472d6a226437087043ec6335fdc62184733fcfbf18",
+        "url": "https://github.com/TheDaimos/weather-router-pub/blob/658295368b5e5efa5e052efb26947dc7b58bf6f8/custom_components/weather_router/consumer_capability_map.json"
+      },
+      {
+        "path": "custom_components/weather_router/providers/registry.json",
+        "commit": "658295368b5e5efa5e052efb26947dc7b58bf6f8",
+        "sha256": "334f48a89299badaec7f576d94a6768c0ed57c339f7e1d737bc1fd1fb0b88221",
+        "url": "https://github.com/TheDaimos/weather-router-pub/blob/658295368b5e5efa5e052efb26947dc7b58bf6f8/custom_components/weather_router/providers/registry.json"
+      },
+      {
+        "path": "custom_components/weather_router/manifest.json",
+        "commit": "2308317670dfd512f0fd5f4f97b6bd6120cc21d4",
+        "sha256": "4a86caad7d8aae164f492f0a91e877974dc23958e3416ea69da4a7dd8db448c6",
+        "url": "https://github.com/TheDaimos/weather-router-pub/blob/2308317670dfd512f0fd5f4f97b6bd6120cc21d4/custom_components/weather_router/manifest.json"
+      }
+    ],
+    "counting_rule": "Unique declared public capability identifiers; multiple provider candidates are not counted again. Registry entries are provider integrations, not unique organisations.",
+    "availability": "Catalogue registrations, not a guarantee of active data or features in every consumer."
+  },
+  "browser_checks": [
+    {
+      "width": 1280,
+      "language": "de",
+      "heading": "Mehr Möglichkeiten aus jeder Datenquelle.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 1280,
+      "language": "en",
+      "heading": "More possibilities from every data source.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 1280,
+      "language": "fr",
+      "heading": "Plus de possibilités pour chaque source de données.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 1280,
+      "language": "es",
+      "heading": "Más posibilidades con cada fuente de datos.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 1280,
+      "language": "it",
+      "heading": "Più possibilità da ogni fonte di dati.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 1280,
+      "language": "nl",
+      "heading": "Meer mogelijkheden uit iedere gegevensbron.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 1280,
+      "language": "pl",
+      "heading": "Więcej możliwości z każdego źródła danych.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 768,
+      "language": "de",
+      "heading": "Mehr Möglichkeiten aus jeder Datenquelle.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 768,
+      "language": "en",
+      "heading": "More possibilities from every data source.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 390,
+      "language": "de",
+      "heading": "Mehr Möglichkeiten aus jeder Datenquelle.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 390,
+      "language": "en",
+      "heading": "More possibilities from every data source.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": -15,
+      "translations_match": true
+    },
+    {
+      "width": 320,
+      "language": "de",
+      "heading": "Mehr Möglichkeiten aus jeder Datenquelle.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": 2,
+      "translations_match": true
+    },
+    {
+      "width": 320,
+      "language": "en",
+      "heading": "More possibilities from every data source.",
+      "counts": [
+        230,
+        8,
+        39
+      ],
+      "domain_sum": 230,
+      "section_overflow": 0,
+      "page_overflow": -15,
+      "baseline_page_overflow": 2,
+      "translations_match": true
+    }
+  ],
+  "js_errors": [],
+  "runtime_hacs_license_workflows_unchanged": true,
+  "software_release_created": false,
+  "installation_performed": false
+}

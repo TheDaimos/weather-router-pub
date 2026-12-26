@@ -956,6 +956,7 @@
       .footer-signature__ornament{width:min(230px,36vw)}
       .hero-card{border-radius:18px}
     }
+    #vorteile{scroll-margin-top:100px}.benefit-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:28px 0 0}.benefit-stats>div{min-width:0}.benefit-stats dt{color:var(--muted);font-size:clamp(.8rem,1.3vw,1rem);overflow-wrap:anywhere}.benefit-stats dd{margin:8px 0 0;font-size:clamp(2rem,4vw,3.2rem);line-height:1.15;font-weight:800;color:var(--gold)}.benefit-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.benefit-topic{min-width:0;overflow-wrap:anywhere}.benefit-topic .num{font-size:.72rem;letter-spacing:.04em}.benefit-example{margin-top:16px!important}.benefit-availability{color:var(--muted);margin:24px 0 10px}.benefit-provenance{color:var(--muted);font-size:.85rem}.benefit-provenance a{color:var(--gold);text-underline-offset:3px}.benefit-provenance span{display:block;margin-bottom:4px}@media(max-width:1000px){.benefit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){#vorteile{scroll-margin-top:200px}.nav{align-items:flex-start;flex-direction:column;gap:12px;padding-block:12px}.navlinks{justify-content:flex-start;gap:12px;width:100%;min-width:0}.language-picker{margin-left:0;padding-left:0;border-left:0}.benefit-stats{grid-template-columns:minmax(0,1fr);gap:8px}.benefit-stats .card{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:16px;padding:14px}.benefit-stats dd{min-width:60px;margin:0;font-size:2rem}.benefit-grid{grid-template-columns:minmax(0,1fr)}}
   </style>
 </head>
 <body>
@@ -963,6 +964,7 @@
     <div class="shell nav">
       <div class="brand">Weather<span>Router</span></div>
       <nav class="navlinks" aria-label="Seitennavigation">
+        <a href="#vorteile">Vorteile</a>
         <a href="#idee">Idee</a>
         <a href="#prinzip">Routing</a>
         <a href="#architektur">Architektur</a>
@@ -996,6 +998,9 @@
         <a class="btn secondary" href="https://github.com/TheDaimos/weather-router-pub" rel="noopener noreferrer">Öffentliches GitHub-Repository</a>
       </div>
 
+<!-- PROJECT-BENEFITS-STATS:START -->
+<dl class="benefit-stats" aria-label="WeatherRouter im Überblick"><div class="card"><dt>Datenfunktionen</dt><dd data-benefit-count="functions">230</dd></div><div class="card"><dt>Fachbereiche</dt><dd data-benefit-count="domains">8</dd></div><div class="card"><dt>Provider-Anbindungen</dt><dd data-benefit-count="providers">39</dd></div></dl>
+<!-- PROJECT-BENEFITS-STATS:END -->
       <figure class="hero-card" aria-labelledby="octopus-caption">
         <img
           src="assets/project-page/weatherrouter-routing-illustration-v1.png"
@@ -1009,6 +1014,16 @@
       </figure>
     </div>
 
+<!-- PROJECT-BENEFITS:START -->
+<section id="vorteile" aria-labelledby="benefits-title"><div class="shell"><div class="section-head"><div class="eyebrow">Funktionen und Vorteile</div><h2 id="benefits-title">Mehr Möglichkeiten aus jeder Datenquelle.</h2><p>WeatherRouter verbindet Wetter-, Umwelt- und Gefahreninformationen zentral mit Home Assistant. Hinter den Provider-Anbindungen stehen zahlreiche unterschiedliche Datenfunktionen – weit mehr als nur die Auswahl eines Anbieters.</p><p class="benefit-example">Ein Beispiel ist der DWD: Sein Katalog umfasst Niederschlagsradar, Gewitterzellen, Blitzdichte, amtliche Wetterwarnungen und Modellfelder für Niederschlag, Temperatur und Wind. Weitere Quellen wie OPERA und NASA ergänzen den Datenzugang.</p></div><div class="benefit-grid"><article class="card benefit-topic" data-benefit-domain="weather"><div class="num">78 Datenfunktionen</div><h3>Wetter</h3><p>Regenradar, kurzfristige Niederschlagsentwicklung, Wetterprognosen, Messwerte, Satellitenbilder, Blitzinformationen und UV.</p></article>
+<article class="card benefit-topic" data-benefit-domain="pollen"><div class="num">6 Datenfunktionen</div><h3>Pollen</h3><p>Informationen zu Erle, Birke, Gräsern, Beifuß, Olive und Ambrosia.</p></article>
+<article class="card benefit-topic" data-benefit-domain="natural_hazards"><div class="num">20 Datenfunktionen</div><h3>Naturgefahren</h3><p>Informationen zu Hochwasser, Erdbeben, Vulkanaktivität, Tsunami und tropischen Wirbelstürmen.</p></article>
+<article class="card benefit-topic" data-benefit-domain="civil_protection"><div class="num">1 Datenfunktion</div><h3>Bevölkerungsschutz</h3><p>Zusammengeführte amtliche Meldungen, etwa zu Bränden, Evakuierungen und Infrastrukturausfällen.</p></article>
+<article class="card benefit-topic" data-benefit-domain="security"><div class="num">1 Datenfunktion</div><h3>Öffentliche Sicherheit</h3><p>Amtliche Sicherheits- und Polizeimeldungen.</p></article>
+<article class="card benefit-topic" data-benefit-domain="aviation"><div class="num">3 Datenfunktionen</div><h3>Luftfahrt</h3><p>Flugwetterwarnungen wie SIGMET, AIRMET und G-AIRMET.</p></article>
+<article class="card benefit-topic" data-benefit-domain="space"><div class="num">33 Datenfunktionen</div><h3>Sonne und Weltraum</h3><p>Sonnenbilder, Polarlichtdaten, Sonnen- und Mondzeiten, Mondkarten und ISS-Livebilder.</p></article>
+<article class="card benefit-topic" data-benefit-domain="biological_hazards"><div class="num">88 Datenfunktionen</div><h3>Artenvorkommen</h3><p>Vorkommensdaten und Nachweisdichten zu Arten und Wildtieren. Keine Aussage über eine akute Gefahr oder die Populationsgröße.</p></article></div><p class="benefit-availability">Die Zahlen beschreiben den registrierten Katalogumfang. Welche Daten tatsächlich nutzbar sind, hängt von Region, Quellenfreigabe, Aktualität und der unterstützenden Anwendung ab. Eine Datenfunktion kann mehrere Anbieter haben und wird trotzdem nur einmal gezählt.</p><p class="benefit-provenance"><span>Katalogstand: WeatherRouter 1.0.4.</span> <a href="https://github.com/TheDaimos/weather-router-pub/blob/658295368b5e5efa5e052efb26947dc7b58bf6f8/custom_components/weather_router/consumer_capability_map.json">Funktionskatalog</a> · <a href="https://github.com/TheDaimos/weather-router-pub/blob/658295368b5e5efa5e052efb26947dc7b58bf6f8/custom_components/weather_router/providers/registry.json">Providerregister</a></p></div></section>
+<!-- PROJECT-BENEFITS:END -->
     <section id="idee">
       <div class="shell">
         <div class="section-head">
@@ -1403,7 +1418,8 @@
       >
     </div>
   </footer>
-  <script src="assets/project-page/i18n.js?v=20261005-7" defer></script>
+  <script src="assets/project-page/benefits-i18n.js?v=5c9ba1f54a81" defer></script>
+  <script src="assets/project-page/i18n.js?v=benefits-20261226" defer></script>
   <script src="assets/project-page/routing-flow.js?v=20261005-9" defer></script>
 </body>
 </html>

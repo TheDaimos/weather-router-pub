@@ -586,6 +586,11 @@
     }
   };
 
+  // Additional generated project-page copy; original page translations remain intact.
+  for (const [lang, entries] of Object.entries(globalThis.WeatherRouterBenefitTranslations || {})) {
+    Object.assign(translations[lang] || (translations[lang] = {}), entries);
+  }
+
   const metaByLanguage = {
     de: {
       title: "WeatherRouter · Eine Idee weiter gedacht.",

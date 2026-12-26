@@ -957,6 +957,20 @@
       .hero-card{border-radius:18px}
     }
     #vorteile{scroll-margin-top:100px}.benefit-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:28px 0 0}.benefit-stats>div{min-width:0}.benefit-stats dt{color:var(--muted);font-size:clamp(.8rem,1.3vw,1rem);overflow-wrap:anywhere}.benefit-stats dd{margin:8px 0 0;font-size:clamp(2rem,4vw,3.2rem);line-height:1.15;font-weight:800;color:var(--gold)}.benefit-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.benefit-topic{min-width:0;overflow-wrap:anywhere}.benefit-topic .num{font-size:.72rem;letter-spacing:.04em}.benefit-example{margin-top:16px!important}.benefit-availability{color:var(--muted);margin:24px 0 10px}.benefit-provenance{color:var(--muted);font-size:.85rem}.benefit-provenance a{color:var(--gold);text-underline-offset:3px}.benefit-provenance span{display:block;margin-bottom:4px}@media(max-width:1000px){.benefit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){#vorteile{scroll-margin-top:200px}.nav{align-items:flex-start;flex-direction:column;gap:12px;padding-block:12px}.navlinks{justify-content:flex-start;gap:12px;width:100%;min-width:0}.language-picker{margin-left:0;padding-left:0;border-left:0}.benefit-stats{grid-template-columns:minmax(0,1fr);gap:8px}.benefit-stats .card{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:16px;padding:14px}.benefit-stats dd{min-width:60px;margin:0;font-size:2rem}.benefit-grid{grid-template-columns:minmax(0,1fr)}}
+    .release-version{display:inline-flex;align-items:center;gap:8px;margin:17px 0 0;color:#e2c58b;font-size:.88rem;font-weight:700;letter-spacing:.045em}
+    .release-version::before{content:"";width:8px;height:8px;border-radius:50%;background:#79d4a3;box-shadow:0 0 10px rgba(121,212,163,.38)}
+    #neu,#installation{scroll-margin-top:100px}
+    .release-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+    .release-grid .card{min-width:0}
+    .install-steps{padding-left:1.5rem;margin:20px 0;color:var(--muted)}
+    .install-steps li{padding:5px 0}
+    .repo-copy{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 4px;min-width:0}
+    .repo-copy input{flex:1 1 270px;min-width:0;max-width:100%;width:100%;min-height:44px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;padding:8px 12px}
+    .repo-copy button{font:inherit;color:var(--text);cursor:pointer}
+    .repo-copy input:focus-visible,.repo-copy button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+    .copy-status{font-size:.85rem;color:#79d4a3;min-height:1.4em;margin:0}
+    .install-note{color:var(--muted);font-size:.9rem;margin:16px 0 0}
+    @media(max-width:620px){#neu,#installation{scroll-margin-top:200px}.release-grid{grid-template-columns:1fr}.repo-copy button{width:100%}}
   </style>
 </head>
 <body>
@@ -990,12 +1004,13 @@
     <div class="shell hero">
       <div class="eyebrow">Providerneutrales Routing für Wetter- und Gefahreninformationen</div>
       <h1>WeatherRouter</h1>
+      <div class="release-version">Version 1.0.7 FINAL</div>
       <p class="lead">
         WeatherRouter verbindet Anwendungen mit den passenden Wetter- und Gefahreninformationen. Je nach Bedarf, Ort und Situation wählt WeatherRouter geeignete Quellen aus und liefert die benötigten Daten nachvollziehbar zurück.
       </p>
       <div class="hero-actions">
         <a class="btn" href="#prinzip">Wie das Routing funktioniert</a>
-        <a class="btn secondary" href="https://github.com/TheDaimos/weather-router-pub" rel="noopener noreferrer">Öffentliches GitHub-Repository</a>
+        <a class="btn secondary" href="#installation">Installation &amp; Download</a>
       </div>
 
 <!-- PROJECT-BENEFITS-STATS:START -->
@@ -1024,6 +1039,25 @@
 <article class="card benefit-topic" data-benefit-domain="space"><div class="num">33 Datenfunktionen</div><h3>Sonne und Weltraum</h3><p>Sonnenbilder, Polarlichtdaten, Sonnen- und Mondzeiten, Mondkarten und ISS-Livebilder.</p></article>
 <article class="card benefit-topic" data-benefit-domain="biological_hazards"><div class="num">88 Datenfunktionen</div><h3>Artenvorkommen</h3><p>Vorkommensdaten und Nachweisdichten zu Arten und Wildtieren. Keine Aussage über eine akute Gefahr oder die Populationsgröße.</p></article></div><p class="benefit-availability">Die Zahlen beschreiben den registrierten Katalogumfang. Welche Daten tatsächlich nutzbar sind, hängt von Region, Quellenfreigabe, Aktualität und der unterstützenden Anwendung ab. Eine Datenfunktion kann mehrere Anbieter haben und wird trotzdem nur einmal gezählt.</p><p class="benefit-provenance"><span>Katalogstand: WeatherRouter 1.0.7.</span> <a href="https://github.com/TheDaimos/weather-router-pub/blob/e8d3d3b53fece91a5f13b80bbb3599d5066ddf0a/custom_components/weather_router/consumer_capability_map.json">Funktionskatalog</a> · <a href="https://github.com/TheDaimos/weather-router-pub/blob/e8d3d3b53fece91a5f13b80bbb3599d5066ddf0a/custom_components/weather_router/providers/registry.json">Providerregister</a> · <a href="https://github.com/TheDaimos/weather-router-pub/blob/e8d3d3b53fece91a5f13b80bbb3599d5066ddf0a/custom_components/weather_router/dwd_point_catalog.py">DWD</a></p></div></section>
 <!-- PROJECT-BENEFITS:END -->
+    <section id="neu" aria-labelledby="release-title">
+      <div class="shell">
+        <div class="section-head">
+          <div class="eyebrow">Neu in Version 1.0.7</div>
+          <h2 id="release-title">Von der eigenen Wetterstation zur regionalen Wetterlage.</h2>
+          <p>WeatherRouter erweitert den Blick über die eigenen Sensoren hinaus: Wetterdaten, Radarbilder und amtliche Meldungen werden zentral erschlossen und für kompatible Anwendungen bereitgestellt.</p>
+        </div>
+        <div class="release-grid">
+          <article class="card"><h3>DWD · Regionale Wetterdaten</h3><p>Stationsmessungen (CDC), Punktprognosen (MOSMIX), Niederschlagsradar und die kurzfristige Niederschlagsentwicklung. Messungen und Prognosen bleiben unterscheidbar.</p></article>
+          <article class="card"><h3>Straßenwetter &amp; Gefahren</h3><p>Regionale Straßenwettermessungen (SWIS/GMA), Straßenwetterprognosen (SWSMOS), amtliche DWD-Warnungen und optionaler Pegelabruf über WSV PEGELONLINE.</p></article>
+          <article class="card"><h3>Wetterdaten mit Gedächtnis</h3><p>Ein begrenzter, persistenter lokaler Datenpool hält DWD- und OPERA-Quelldaten über Neustarts hinweg vor. Rekonstruierbare Wetterdaten werden außerhalb der üblichen Home-Assistant-Backups gespeichert.</p></article>
+          <article class="card"><h3>Weather Station PRO</h3><p>Mit WeatherRouter kann Weather Station Premium ihre erweiterten PRO-Ansichten nutzen. Die Integration bleibt optional; kompatible Anwendungen können auch ohne WeatherRouter arbeiten.</p></article>
+        </div>
+        <div class="hero-actions">
+          <a class="btn secondary" href="https://github.com/TheDaimos/weather-router-pub/releases/tag/v1.0.7">Alle Neuerungen im Release</a>
+        </div>
+      </div>
+    </section>
+
     <section id="idee">
       <div class="shell">
         <div class="section-head">
@@ -1374,18 +1408,33 @@
       </div>
     </section>
 
-    <section>
+    <section id="installation" aria-labelledby="installation-title">
       <div class="shell">
         <div class="section-head">
-          <div class="eyebrow">Öffentlicher Projektzugang</div>
-          <h2>Quellspiegel und Projektseite bewusst getrennt vom privaten Entwicklungsstand.</h2>
-          <p>
-            Das öffentliche Repository ist ein unabhängig versionierter Validierungs- und Dokumentationsspiegel.
-            Es ist weder die private Entwicklungsquelle noch automatisch ein installierbares Home-Assistant-Paket.
-          </p>
+          <div class="eyebrow">Installation</div>
+          <h2 id="installation-title">WeatherRouter für Home Assistant.</h2>
+          <p>Die offizielle stabile Version ist als eigenständige, optionale Home-Assistant-Integration verfügbar. Der öffentliche Release-Zweig ist vom privaten Entwicklungsstand getrennt.</p>
         </div>
-        <div class="hero-actions">
-          <a class="btn" href="https://github.com/TheDaimos/weather-router-pub" rel="noopener noreferrer">weather-router-pub auf GitHub</a>
+        <div class="card">
+          <h3>Mit HACS installieren</h3>
+          <label for="hacs-repository">Repository-URL</label>
+          <div class="repo-copy">
+            <input id="hacs-repository" type="text" readonly value="https://github.com/TheDaimos/weather-router-pub" spellcheck="false">
+            <button type="button" class="btn secondary" id="copy-repository">URL kopieren</button>
+          </div>
+          <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
+          <ol class="install-steps">
+            <li>In HACS unter „Benutzerdefinierte Repositories“ die oben stehende URL als Typ „Integration“ hinzufügen.</li>
+            <li>WeatherRouter 1.0.7 FINAL installieren und Home Assistant vollständig neu starten.</li>
+            <li>Unter „Einstellungen → Geräte &amp; Dienste → Integration hinzufügen“ WeatherRouter auswählen.</li>
+            <li>WeatherRouter Lab öffnen und den Providerstatus prüfen.</li>
+          </ol>
+          <p class="install-note">Voraussetzung: Home Assistant ab 2026.10.0. Beim Wechsel von einer höher nummerierten DEV-Version den FINAL-Kanal ausdrücklich auswählen.</p>
+          <div class="hero-actions">
+            <a class="btn" href="https://github.com/TheDaimos/weather-router-pub/releases/tag/v1.0.7">Offizielles FINAL-Release</a>
+            <a class="btn secondary" href="https://github.com/TheDaimos/weather-router-pub/releases/download/v1.0.7/WeatherRouter-1.0.7-FINAL.zip">Installations-ZIP</a>
+            <a class="btn secondary" href="https://github.com/TheDaimos/weather-router-pub/releases/download/v1.0.7/SHA256SUMS">SHA-256</a>
+          </div>
         </div>
       </div>
     </section>
@@ -1419,7 +1468,8 @@
     </div>
   </footer>
   <script src="assets/project-page/benefits-i18n.js?v=16012418a546" defer></script>
-  <script src="assets/project-page/i18n.js?v=benefits-20261226" defer></script>
+  <script src="assets/project-page/release-i18n.js?v=c50320aa4c99" defer></script>
+  <script src="assets/project-page/i18n.js?v=release-107-20261226" defer></script>
   <script src="assets/project-page/routing-flow.js?v=20261005-9" defer></script>
 </body>
 </html>

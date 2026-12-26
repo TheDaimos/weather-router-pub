@@ -591,6 +591,10 @@
     Object.assign(translations[lang] || (translations[lang] = {}), entries);
   }
 
+  for (const [lang, entries] of Object.entries(globalThis.WeatherRouterReleaseTranslations || {})) {
+    Object.assign(translations[lang] || (translations[lang] = {}), entries);
+  }
+
   const metaByLanguage = {
     de: {
       title: "WeatherRouter · Eine Idee weiter gedacht.",

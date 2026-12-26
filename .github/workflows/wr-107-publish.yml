@@ -1,0 +1,88 @@
+name: WeatherRouter 1.0.7 FINAL – verified publish
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wr-107-publish.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'TheDaimos/weather-router-pub'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install public test dependencies
+        run: python -m pip install 'astronomy-engine==2.1.19' 'timezonefinder==8.2.0' voluptuous
+      - name: Verify source pin, runtime inventory and catalogue
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python - <<'PY'
+          import ast, hashlib, json, os, subprocess
+          from pathlib import Path
+          root=Path('custom_components/weather_router')
+          m=json.loads((root/'manifest.json').read_text())
+          identity=json.loads((root/'build_identity.json').read_text())
+          assert m['domain']=='weather_router' and m['version']=='1.0.7'
+          assert identity['version']=='1.0.7' and identity['channel']=='FINAL' and identity['loader']==360
+          assert '1.0-loader-360' in (root/'const.py').read_text()
+          def git(*args): return subprocess.check_output(['git',*args])
+          assert git('rev-parse','HEAD').decode().strip()==os.environ['GITHUB_SHA']
+          pin=identity['source_commit']
+          assert pin==git('rev-parse','HEAD^').decode().strip()
+          assert git('diff','--name-only',pin,'HEAD','--',str(root)).decode().splitlines()==[str(root/'build_identity.json')]
+          files=git('ls-files',str(root)).decode().splitlines()
+          assert len(files)==225,len(files)
+          for f in files:
+              p=Path(f)
+              assert p.name.lower() not in {'.env','secrets.yaml','secrets.yml','id_rsa','id_ed25519'}
+              assert p.suffix.lower() not in {'.key','.pem','.p12','.pfx','.pyc'}
+              if p.suffix=='.py': ast.parse(p.read_text(encoding='utf-8'),filename=str(p))
+          d=json.loads(Path('assets/project-page/benefits-catalog.json').read_text())
+          for s in d['sources']:
+              assert s['commit']==pin
+              assert hashlib.sha256(git('show',pin+':'+s['path'])).hexdigest()==s['sha256']
+          assert '1.0.7 FINAL' in Path('README.md').read_text()
+          for f in ('hacs.json','LICENSE.md','COPYRIGHT.md','BRANDING.md','docs/WR_FINAL_QA_CONTINUITY.md'):
+              assert Path(f).is_file()
+          PY
+          python scripts/build_project_benefits.py --check
+      - name: Public regression suites
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python -m unittest discover -s tests -v
+      - name: Frontend syntax
+        run: |
+          find custom_components/weather_router/frontend -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+      - name: Package immutable candidate and checksum
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git archive --format=zip --output=dist/WeatherRouter-1.0.7-FINAL.zip HEAD custom_components/weather_router LICENSE.md COPYRIGHT.md BRANDING.md
+          unzip -tqq dist/WeatherRouter-1.0.7-FINAL.zip
+          (cd dist && sha256sum WeatherRouter-1.0.7-FINAL.zip > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - name: Publish new release without replacing earlier versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v1.0.7 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(git ls-remote origin refs/tags/v1.0.7 | cut -f1)" = "$GITHUB_SHA"
+            exit 0
+          fi
+          gh release create v1.0.7 dist/WeatherRouter-1.0.7-FINAL.zip dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "WeatherRouter 1.0.7 FINAL" --notes-file docs/WR_107_RELEASE_NOTES.md --latest
+          gh release view v1.0.7 --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets
